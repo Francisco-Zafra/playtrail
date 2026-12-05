@@ -1,0 +1,153 @@
+import type * as React from 'react';
+import type { LibraryEntry, Priority, Rating, Status } from '../../domain/types';
+import { PRIORITY_LABEL, STATUSES, STATUS_META } from '../../domain/types';
+import type { Palette } from '../theme';
+import { CoverArt, I, Icon, Stars, coverBg, SteamIcon } from './primitives';
+import { steamStoreUrl } from '../../catalog/links';
+
+export interface CardActions {
+  setStatus(gameId: string, s: Status): void;
+  rate(gameId: string, n: Rating | null, exact?: boolean): void;
+  setPriority(gameId: string, p: Priority): void;
+  remove(gameId: string): void;
+}
+
+interface Props {
+  entry: LibraryEntry;
+  palette: Palette;
+  index: number;
+  menuOpen: boolean;
+  onToggleMenu(gameId: string): void;
+  onKey(e: React.KeyboardEvent<HTMLButtonElement>, gameId: string): void;
+  actions: CardActions;
+}
+
+/** Duración estimada (playtime de RAWG): «≈ 22 h». */
+export const fmtDuration = (h: number) => `≈ ${h.toLocaleString('es', { maximumFractionDigits: 1 })} h`;
+
+export function GameCard({ entry: e, palette, index, menuOpen, onToggleMenu, onKey, actions }: Props) {
+  const so = STATUS_META[e.status];
+  const meta: string[] = [];
+  if (e.status === 'backlog' && e.priority) meta.push('Prioridad ' + PRIORITY_LABEL[e.priority].toLowerCase());
+  if (e.game.estimatedHours != null) meta.push(fmtDuration(e.game.estimatedHours));
+
+  return (
+    <div className={'card' + (menuOpen ? ' is-open' : '')} style={{ animationDelay: `${Math.min(index, 24) * 16}ms` }}>
+      <div className="coverwrap">
+        <button
+          type="button"
+          className="cover"
+          data-cover={e.gameId}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            onToggleMenu(e.gameId);
+          }}
+          onKeyDown={(ev) => onKey(ev, e.gameId)}
+          aria-label={`${e.game.title}, ${so.one}. Intro para editar`}
+          aria-expanded={menuOpen}
+          style={{ background: coverBg(e.game, palette) }}
+        >
+          <CoverArt game={e.game} palette={palette} />
+        </button>
+        <div className="actions" role="group" aria-label="Acciones rápidas">
+          {STATUSES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={'act' + (e.status === s ? ' on' : '')}
+              onClick={() => actions.setStatus(e.gameId, s)}
+              aria-label={`Mover a ${STATUS_META[s].one}`}
+              title={STATUS_META[s].one}
+              aria-pressed={e.status === s}
+            >
+              <Icon d={STATUS_META[s].icon} size={15} width={1.9} />
+            </button>
+          ))}
+          {e.game.externalIds.steamAppId && (
+            <a
+              className="act"
+              href={steamStoreUrl(e.game.externalIds.steamAppId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Abrir ${e.game.title} en Steam (pestaña nueva)`}
+              title="Abrir en Steam"
+            >
+              <SteamIcon />
+            </a>
+          )}
+          <button
+            type="button"
+            className="act"
+            data-more="1"
+            onClick={(ev) => {
+              ev.stopPropagation();
+              onToggleMenu(e.gameId);
+            }}
+            aria-label="Más opciones"
+            title="Más opciones"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="6" cy="12" r="1.6" />
+              <circle cx="12" cy="12" r="1.6" />
+              <circle cx="18" cy="12" r="1.6" />
+            </svg>
+          </button>
+        </div>
+        {menuOpen && <EditPopover entry={e} actions={actions} />}
+      </div>
+      <div className="cardinfo">
+        <span className="cardtitle" title={e.game.title}>
+          {e.game.title}
+        </span>
+        <div className="cardmeta">
+          <Stars value={e.rating} onSet={(n) => actions.rate(e.gameId, n)} label={e.rating ? `Valoración: ${e.rating} de 5` : 'Sin valorar'} />
+          {meta.length > 0 && <span className="meta">{meta.join(' · ')}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EditPopover({ entry: e, actions }: { entry: LibraryEntry; actions: CardActions }) {
+
+  return (
+    <div className="pop editpop" data-pop="1" role="dialog" aria-label={`Editar ${e.game.title}`}>
+      <div className="menu-label">Estado</div>
+      {STATUSES.map((s) => {
+        const on = e.status === s;
+        return (
+          <button key={s} type="button" className="row" onClick={() => actions.setStatus(e.gameId, s)} aria-pressed={on}>
+            <Icon d={STATUS_META[s].icon} size={15} width={1.9} style={{ color: 'var(--muted)' }} />
+            <span className="grow">{STATUS_META[s].one}</span>
+            {on ? <Icon d={I.check} size={15} width={2.2} style={{ color: 'var(--accentink)' }} /> : <kbd>{STATUS_META[s].key.toUpperCase()}</kbd>}
+          </button>
+        );
+      })}
+      {e.status === 'backlog' && (
+        <>
+          <div className="menu-label" style={{ paddingTop: 10 }}>
+            Prioridad
+          </div>
+          <div className="segs" role="group" aria-label="Prioridad">
+            {(['low', 'medium', 'high'] as Priority[]).map((p) => (
+              <button key={p} type="button" className={'seg' + (e.priority === p ? ' on' : '')} onClick={() => actions.setPriority(e.gameId, p)} aria-pressed={e.priority === p}>
+                {PRIORITY_LABEL[p]}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="hoursrow">
+        <span>Duración</span>
+        <span className="dur" title="Media de horas de los usuarios de RAWG">
+          {e.game.estimatedHours != null ? fmtDuration(e.game.estimatedHours) : '—'}
+        </span>
+      </div>
+      <div className="menu-sep" aria-hidden="true" />
+      <button type="button" className="row danger" onClick={() => actions.remove(e.gameId)}>
+        <Icon d={I.trash} size={15} width={1.8} />
+        Quitar de la biblioteca
+      </button>
+    </div>
+  );
+}

@@ -1,0 +1,51 @@
+import type { CatalogGame, CatalogSource, ExternalIds } from './types';
+
+export const LIMITS = { title: 300, list: 30, tags: 20, description: 4000, url: 1000, id: 40 } as const;
+
+const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+const strList = (v: unknown, max: number) =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim().slice(0, 100)).slice(0, max) : [];
+const httpsUrl = (v: unknown) => (typeof v === 'string' && /^https:\/\//.test(v) && v.length <= LIMITS.url ? v : null);
+
+/** Recorta y limpia una descripción en texto plano. */
+export function cleanDescription(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!t) return null;
+  return t.length > LIMITS.description ? t.slice(0, LIMITS.description - 1).trimEnd() + '…' : t;
+}
+
+/**
+ * Construye un CatalogGame a partir de datos guardados (Firestore o copias antiguas), con valores
+ * por defecto para campos que no existían y adaptando el formato anterior: antes `rawgId` guardaba
+ * el slug que da Wikidata; ahora ese valor va en `rawgSlug` y `rawgId` es el id numérico de RAWG.
+ */
+export function normalizeGame(raw: Record<string, unknown>, fallbackId: string): CatalogGame {
+  const x = (raw.externalIds && typeof raw.externalIds === 'object' ? raw.externalIds : {}) as Record<string, unknown>;
+  const ext: ExternalIds = {};
+  for (const k of ['wikidataId', 'steamAppId', 'igdbId', 'rawgId', 'rawgSlug'] as const) {
+    const v = str(x[k], LIMITS.id);
+    if (v) ext[k] = v;
+  }
+  if (ext.rawgId && !/^\d+$/.test(ext.rawgId)) {
+    ext.rawgSlug ??= ext.rawgId;
+    delete ext.rawgId;
+  }
+  const source: CatalogSource = raw.source === 'manual' || raw.source === 'rawg' ? raw.source : 'wikidata';
+  return {
+    id: str(raw.id, 120) ?? fallbackId,
+    title: str(raw.title, LIMITS.title) ?? fallbackId,
+    coverUrl: httpsUrl(raw.coverUrl),
+    backdropUrl: httpsUrl(raw.backdropUrl),
+    genres: strList(raw.genres, LIMITS.list),
+    tags: strList(raw.tags, LIMITS.tags),
+    developers: strList(raw.developers, LIMITS.list),
+    description: cleanDescription(raw.description),
+    releaseDate: typeof raw.releaseDate === 'string' && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(raw.releaseDate) ? raw.releaseDate : null,
+    estimatedHours: typeof raw.estimatedHours === 'number' && raw.estimatedHours >= 0 ? raw.estimatedHours : null,
+    platforms: strList(raw.platforms, LIMITS.list),
+    externalIds: ext,
+    source,
+    fetchedAt: typeof raw.fetchedAt === 'string' ? raw.fetchedAt.slice(0, 40) : '',
+  };
+}
