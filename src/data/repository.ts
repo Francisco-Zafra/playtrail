@@ -5,7 +5,7 @@ export type EntryPatch = Partial<Pick<LibraryEntry, 'status' | 'rating' | 'hours
 
 /**
  * Acceso a la biblioteca privada de un usuario. Los componentes dependen de esta interfaz,
- * no de Firestore, para poder sustituir la persistencia (o simularla en pruebas).
+ * no del almacenamiento concreto, para poder sustituir la persistencia (o simularla en pruebas).
  */
 export interface LibraryRepository {
   subscribe(uid: string, onChange: (entries: LibraryEntry[]) => void, onError: (e: Error) => void): () => void;

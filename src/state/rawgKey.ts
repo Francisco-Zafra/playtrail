@@ -1,39 +1,33 @@
 import { useEffect, useState } from 'react';
+import { secretGet, secretSet } from '../platform';
 
 /**
- * Clave de la API de RAWG: solo en el almacenamiento local de este navegador. No se envía a
- * Firestore, no está en el repositorio ni en el código compilado.
+ * Clave de la API de RAWG: en el Administrador de credenciales de Windows (servicio
+ * "playtrail", nombre "rawg"). No se guarda en archivos ni en el código compilado.
  */
-const KEY = 'playtrail:rawgApiKey';
+const NAME = 'rawg';
 const EVENT = 'playtrail:rawg-key';
 
-export function getRawgKey(): string | null {
-  try {
-    return localStorage.getItem(KEY) || null;
-  } catch {
-    return null;
-  }
-}
-
-export function setRawgKey(value: string | null) {
-  try {
-    if (value && value.trim()) localStorage.setItem(KEY, value.trim());
-    else localStorage.removeItem(KEY);
-  } catch {
-    /* almacenamiento bloqueado */
-  }
+export async function setRawgKey(value: string | null) {
+  await secretSet(NAME, value);
   window.dispatchEvent(new Event(EVENT));
 }
 
-export function useRawgKey(): string | null {
-  const [key, setKey] = useState(getRawgKey);
+/** undefined mientras se lee la clave; null si no hay. */
+export function useRawgKey(): string | null | undefined {
+  const [key, setKey] = useState<string | null | undefined>(undefined);
   useEffect(() => {
-    const on = () => setKey(getRawgKey());
-    window.addEventListener(EVENT, on);
-    window.addEventListener('storage', on); // cambios desde otra pestaña
+    let alive = true;
+    const read = () =>
+      secretGet(NAME).then(
+        (k) => alive && setKey(k),
+        () => alive && setKey(null),
+      );
+    void read();
+    window.addEventListener(EVENT, read);
     return () => {
-      window.removeEventListener(EVENT, on);
-      window.removeEventListener('storage', on);
+      alive = false;
+      window.removeEventListener(EVENT, read);
     };
   }, []);
   return key;

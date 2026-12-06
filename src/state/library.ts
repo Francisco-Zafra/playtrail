@@ -14,8 +14,8 @@ type UndoOp =
   | { kind: 'removed'; entry: LibraryEntry };
 
 /**
- * Biblioteca en tiempo real del usuario, con mutaciones optimistas (las aplica la caché de
- * Firestore al instante), historial para deshacer y avisos.
+ * Biblioteca del usuario, con mutaciones optimistas (el repositorio avisa
+ * del cambio al instante y guarda después), historial para deshacer y avisos.
  */
 export function useLibrary(uid: string, repo: LibraryRepository) {
   const [entries, setEntries] = useState<LibraryEntry[]>([]);

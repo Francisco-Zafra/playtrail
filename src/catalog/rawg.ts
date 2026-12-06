@@ -2,6 +2,7 @@ import { cleanDescription, LIMITS } from '../domain/catalogGame';
 import type { CatalogGame } from '../domain/types';
 import { CatalogUnavailableError, type CatalogProvider } from './provider';
 import { steamCoverUrl } from './wikidata';
+import { httpFetch } from '../platform';
 
 /**
  * Catálogo RAWG (https://rawg.io/apidocs), consultado directamente desde el navegador.
@@ -111,7 +112,7 @@ export class RawgCatalog implements CatalogProvider {
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
-        res = await fetch(url, { signal });
+        res = await httpFetch(url, { signal });
       } catch (e) {
         if ((e as Error).name === 'AbortError') throw e;
         // RAWG no envía cabeceras CORS en algunas respuestas de error (p. ej. clave rechazada), así

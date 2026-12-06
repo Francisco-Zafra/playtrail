@@ -23,6 +23,7 @@ export const I = {
   trash: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12',
   system: 'M4 5h16v11H4zM9 20h6M12 16v4',
   light: 'M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   dark: 'M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z',
 };
 

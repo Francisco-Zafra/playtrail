@@ -35,7 +35,7 @@ function readLocal(uid: string): Preferences | null {
 
 /**
  * Preferencias de interfaz (tema, paleta, orden y filtros). Se aplican al instante desde
- * localStorage y se sincronizan con Firestore para conservarlas entre dispositivos.
+ * localStorage y se guardan también en el archivo de ajustes de la app.
  */
 export function usePreferences(uid: string | null, repo: SettingsRepository | null) {
   const [prefs, setPrefsState] = useState<Preferences>(() => (uid && readLocal(uid)) || DEFAULT_PREFERENCES);

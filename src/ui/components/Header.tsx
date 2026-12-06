@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import type { User } from 'firebase/auth';
 import type { PaletteId, ThemePref } from '../../domain/types';
 import { PALETTES, PALETTE_ORDER } from '../theme';
 import { Chevron, I, Icon, Logo } from './primitives';
@@ -7,7 +6,6 @@ import type { Route } from '../router';
 
 interface Props {
   route: Route;
-  user: User;
   query: string;
   setQuery(q: string): void;
   theme: ThemePref;
@@ -16,9 +14,6 @@ interface Props {
   setPalette(p: PaletteId): void;
   dark: boolean;
   onAdd(): void;
-  onSignOut(): void;
-  /** TEMPORAL: descarga de la biblioteca para migrarla a la app de escritorio. */
-  onExport(): void;
 }
 
 function useOutside(open: boolean, close: () => void) {
@@ -39,11 +34,9 @@ function useOutside(open: boolean, close: () => void) {
   return ref;
 }
 
-export function Header({ route, user, query, setQuery, theme, setTheme, palette, setPalette, dark, onAdd, onSignOut, onExport }: Props) {
+export function Header({ route, query, setQuery, theme, setTheme, palette, setPalette, dark, onAdd }: Props) {
   const [palOpen, setPalOpen] = useState(false);
-  const [userOpen, setUserOpen] = useState(false);
   const palRef = useOutside(palOpen, () => setPalOpen(false));
-  const userRef = useOutside(userOpen, () => setUserOpen(false));
   const P = PALETTES[palette];
 
   const nav = (r: Route, label: string, extra?: string) => (
@@ -52,8 +45,6 @@ export function Header({ route, user, query, setQuery, theme, setTheme, palette,
       {extra && <span className="soon">{extra}</span>}
     </a>
   );
-
-  const initials = (user.displayName || user.email || '?').trim().charAt(0).toUpperCase();
 
   return (
     <header className="header">
@@ -156,36 +147,9 @@ export function Header({ route, user, query, setQuery, theme, setTheme, palette,
         <Icon d={I.plus} />
         Añadir juego
       </button>
-      <div className="palwrap" ref={userRef} style={{ marginLeft: -12 }}>
-        <button type="button" className="iconbtn userbtn" aria-label="Cuenta" aria-haspopup="menu" aria-expanded={userOpen} onClick={() => setUserOpen(!userOpen)}>
-          <span className="avatar" aria-hidden="true">
-            {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : initials}
-          </span>
-        </button>
-        {userOpen && (
-          <div className="pop menu" role="menu" aria-label="Cuenta">
-            <div className="who">{user.displayName || user.email}</div>
-            <a className="row" role="menuitem" href="#/ajustes" onClick={() => setUserOpen(false)} style={{ textDecoration: 'none' }}>
-              Ajustes
-            </a>
-            <div className="menu-sep" />
-            <button
-              type="button"
-              className="row"
-              role="menuitem"
-              onClick={() => {
-                setUserOpen(false);
-                onExport();
-              }}
-            >
-              Descargar mis datos (migración)
-            </button>
-            <button type="button" className="row" role="menuitem" onClick={onSignOut}>
-              Cerrar sesión
-            </button>
-          </div>
-        )}
-      </div>
+      <a href="#/ajustes" className={'iconbtn' + (route === 'ajustes' ? ' on' : '')} aria-label="Ajustes" title="Ajustes">
+        <Icon d={I.settings} width={1.8} />
+      </a>
     </header>
   );
 }

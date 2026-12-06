@@ -1,32 +1,33 @@
 {
   "name": "playtrail",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "dev:emulators": "firebase emulators:start --only auth,firestore --project demo-playtrail",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "dev:web": "vite",
+    "build:web": "tsc -b && vite build",
+    "tauri": "tauri",
     "typecheck": "tsc -b",
-    "test": "vitest run tests/unit",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-playtrail \"vitest run tests/rules\"",
-    "test:all": "npm run test && npm run test:rules"
+    "test": "vitest run tests/unit"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "firebase": "^13.4.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-http": "~2.9.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@firebase/rules-unit-testing": "^6.0.0",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "firebase-tools": "^15.38.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

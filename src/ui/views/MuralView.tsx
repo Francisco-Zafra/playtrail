@@ -19,6 +19,7 @@ import { generatedCover, type Palette } from '../theme';
 import { Chevron } from '../components/primitives';
 import { fmtDuration } from '../components/GameCard';
 import { GameDetail } from '../components/GameDetail';
+import { saveFile } from '../../platform';
 
 /**
  * Mural: póster con los logos de tus juegos, listo para compartir (diseño «Mural (rediseño)»).
@@ -366,12 +367,12 @@ export function MuralView({ entries, palette }: { entries: LibraryEntry[]; palet
     try {
       await document.fonts?.ready;
       const canvas = renderPoster(items, placed, format, POSTER_TITLE[filter], String(n), LEGEND[sizeBy], palette);
-      const a = document.createElement('a');
-      a.href = canvas.toDataURL('image/png');
-      a.download = `playtrail-mural-${filter}-${F.label.replace(':', 'x')}.png`;
-      a.click();
+      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
+      if (!blob) throw new Error('canvas');
+      const name = `playtrail-mural-${filter}-${F.label.replace(':', 'x')}.png`;
+      await saveFile(name, { name: 'Imagen PNG', extensions: ['png'] }, new Uint8Array(await blob.arrayBuffer()));
     } catch {
-      alert('No se pudo generar la imagen: alguna imagen no permite exportarse.');
+      alert('No se pudo generar o guardar la imagen.');
     } finally {
       setBusy(false);
     }

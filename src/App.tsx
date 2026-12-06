@@ -1,12 +1,9 @@
 import type * as React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { User } from 'firebase/auth';
 import { CatalogService } from './catalog/service';
-import { getDb } from './data/firebase';
-import { FirestoreLibraryRepository, FirestoreSettingsRepository } from './data/firestoreRepository';
+import { LocalLibraryRepository, LocalSettingsRepository } from './data/localRepository';
 import type { Priority, Rating, Status } from './domain/types';
 import { STATUS_META } from './domain/types';
-import { signOutUser, useAuth } from './state/auth';
 import { useLibrary } from './state/library';
 import { usePreferences } from './state/preferences';
 import { useRawgKey } from './state/rawgKey';
@@ -17,10 +14,14 @@ import { useRoute } from './ui/router';
 import { PALETTES, cssVars } from './ui/theme';
 import { DiscoverView } from './ui/views/DiscoverView';
 import { LibraryView } from './ui/views/LibraryView';
-import { LoginView } from './ui/views/LoginView';
 import { MuralView } from './ui/views/MuralView';
 import { SettingsView } from './ui/views/SettingsView';
 import { StatsView } from './ui/views/StatsView';
+import { routeExternalLinks, storeLoad, storeSave } from './platform';
+
+const store = { load: storeLoad, save: storeSave };
+/** Uso de un solo usuario en este equipo. */
+const UID = 'local';
 
 function useSystemDark() {
   const mq = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -34,7 +35,6 @@ function useSystemDark() {
   return dark;
 }
 
-/** Antes de iniciar sesión se usa el tema del sistema con la paleta Sobria. */
 function Themed({ dark, palette = 'sobrio', children }: { dark: boolean; palette?: keyof typeof PALETTES; children: React.ReactNode }) {
   const t = dark ? PALETTES[palette].dark : PALETTES[palette].light;
   useEffect(() => {
@@ -49,24 +49,13 @@ function Themed({ dark, palette = 'sobrio', children }: { dark: boolean; palette
 }
 
 export default function App() {
-  const auth = useAuth();
   const sysDark = useSystemDark();
-  if (auth.status === 'loading') return <Themed dark={sysDark}>{null}</Themed>;
-  if (auth.status === 'signedOut')
-    return (
-      <Themed dark={sysDark}>
-        <LoginView />
-      </Themed>
-    );
-  return <Shell key={auth.user.uid} user={auth.user} sysDark={sysDark} />;
-}
-
-function Shell({ user, sysDark }: { user: User; sysDark: boolean }) {
-  const uid = user.uid;
-  const libRepo = useMemo(() => new FirestoreLibraryRepository(getDb()), []);
-  const setRepo = useMemo(() => new FirestoreSettingsRepository(getDb()), []);
+  const uid = UID;
+  const libRepo = useMemo(() => new LocalLibraryRepository(store), []);
+  const setRepo = useMemo(() => new LocalSettingsRepository(store), []);
+  useEffect(routeExternalLinks, []);
   const rawgKey = useRawgKey();
-  const catalog = useMemo(() => new CatalogService(rawgKey), [rawgKey]);
+  const catalog = useMemo(() => new CatalogService(rawgKey ?? null), [rawgKey]);
   const [prefs, setPrefs] = usePreferences(uid, setRepo);
   const lib = useLibrary(uid, libRepo);
   const route = useRoute();
@@ -155,7 +144,6 @@ function Shell({ user, sysDark }: { user: User; sysDark: boolean }) {
     <Themed dark={dark} palette={prefs.palette}>
       <Header
         route={route}
-        user={user}
         query={query}
         setQuery={setQuery}
         theme={prefs.theme}
@@ -164,21 +152,6 @@ function Shell({ user, sysDark }: { user: User; sysDark: boolean }) {
         setPalette={(palette) => setPrefs({ palette })}
         dark={dark}
         onAdd={() => setAddOpen({ q: '' })}
-        onSignOut={() => void signOutUser()}
-        onExport={() => {
-          // TEMPORAL: migración a la app de escritorio.
-          const data = {
-            format: 'playtrail-library',
-            version: 1,
-            exportedAt: new Date().toISOString(),
-            entries: lib.entries.map((e) => ({ ...e, createdAt: new Date(e.createdAt).toISOString(), updatedAt: new Date(e.updatedAt).toISOString() })),
-          };
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-          a.download = `playtrail-${new Date().toISOString().slice(0, 10)}.json`;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        }}
       />
       {route === 'biblioteca' && (
         <LibraryView
@@ -200,7 +173,7 @@ function Shell({ user, sysDark }: { user: User; sysDark: boolean }) {
       {route === 'estadisticas' && <StatsView entries={lib.entries} tokens={tokens} />}
       {route === 'descubrir' && <DiscoverView />}
       {route === 'mural' && <MuralView entries={lib.entries} palette={palette} />}
-      {route === 'ajustes' && <SettingsView />}
+      {route === 'ajustes' && <SettingsView repo={libRepo} entries={lib.entries} showToast={lib.showToast} />}
 
       {addOpen && (
         <AddGameModal

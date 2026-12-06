@@ -1,5 +1,6 @@
 import type { CatalogGame, ExternalIds } from '../domain/types';
 import { CatalogUnavailableError, type CatalogProvider } from './provider';
+import { httpFetch } from '../platform';
 
 /**
  * Catálogo basado en Wikidata (CC0, sin clave, CORS abierto con origin=*).
@@ -44,8 +45,8 @@ async function api(params: Record<string, string>, signal?: AbortSignal): Promis
   for (let attempt = 0; ; attempt++) {
     let res: Response;
     try {
-      // Identificación recomendada por Wikimedia para clientes de navegador (permitida por su CORS).
-      res = await fetch(url, { signal, headers: { 'Api-User-Agent': 'Playtrail/0.1 (biblioteca personal de videojuegos)' } });
+      // Identificación recomendada por Wikimedia para clientes de API.
+      res = await httpFetch(url, { signal, headers: { 'Api-User-Agent': 'Playtrail/0.1 (biblioteca personal de videojuegos)' } });
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
       throw new CatalogUnavailableError('sin conexión con el catálogo');

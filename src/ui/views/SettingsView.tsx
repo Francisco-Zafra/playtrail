@@ -1,12 +1,25 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RawgCatalog, RawgError } from '../../catalog/rawg';
+import { BackupFormatError, parseBackup, serializeBackup } from '../../data/libraryFile';
+import type { LocalLibraryRepository } from '../../data/localRepository';
+import type { LibraryEntry } from '../../domain/types';
+import { dataDirPath, isTauri, openDataDir, openTextFile, saveFile } from '../../platform';
 import { setRawgKey, useRawgKey } from '../../state/rawgKey';
 
 type Check = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; text: string } | { state: 'error'; text: string };
 
-export function SettingsView() {
-  const stored = useRawgKey();
-  const [draft, setDraft] = useState(stored ?? '');
+interface Props {
+  repo: LocalLibraryRepository;
+  entries: LibraryEntry[];
+  showToast(text: string, canUndo: boolean): void;
+}
+
+const JSON_FILTER = { name: 'Copia de Playtrail', extensions: ['json'] };
+
+export function SettingsView({ repo, entries, showToast }: Props) {
+  const stored = useRawgKey() ?? null;
+  const [draft, setDraft] = useState('');
+  useEffect(() => setDraft(stored ?? ''), [stored]);
   const [show, setShow] = useState(false);
   const [check, setCheck] = useState<Check>({ state: 'idle' });
 
@@ -29,13 +42,22 @@ export function SettingsView() {
   const save = async () => {
     const key = draft.trim();
     if (!key) return;
-    if (await test(key)) setRawgKey(key);
+    if (!(await test(key))) return;
+    try {
+      await setRawgKey(key);
+    } catch (e) {
+      setCheck({ state: 'error', text: `La clave funciona pero no se pudo guardar: ${(e as Error).message ?? e}` });
+    }
   };
 
-  const remove = () => {
-    setRawgKey(null);
-    setDraft('');
-    setCheck({ state: 'ok', text: 'Clave eliminada. Las búsquedas usarán Wikidata.' });
+  const remove = async () => {
+    try {
+      await setRawgKey(null);
+      setDraft('');
+      setCheck({ state: 'ok', text: 'Clave eliminada. Las búsquedas usarán Wikidata.' });
+    } catch (e) {
+      setCheck({ state: 'error', text: `No se pudo eliminar la clave: ${(e as Error).message ?? e}` });
+    }
   };
 
   const dirty = draft.trim() !== (stored ?? '');
@@ -54,8 +76,9 @@ export function SettingsView() {
           Wikidata.
         </p>
         <p className="prose">
-          La clave se guarda solo en este navegador: no se sube a tu cuenta ni a ningún servidor de Playtrail. En otro dispositivo
-          tendrás que introducirla de nuevo.
+          {isTauri
+            ? 'La clave se guarda en el Administrador de credenciales de Windows, no en archivos de Playtrail.'
+            : 'Versión de navegador para desarrollo: la clave se guarda en el almacenamiento local de este navegador.'}
         </p>
         <div className="stack" style={{ maxWidth: 520 }}>
           <label htmlFor="rawg-key" className="flabel">
@@ -91,7 +114,7 @@ export function SettingsView() {
               </button>
             )}
             {stored && (
-              <button type="button" className="ghost" onClick={remove}>
+              <button type="button" className="ghost" onClick={() => void remove()}>
                 Eliminar clave
               </button>
             )}
@@ -108,6 +131,77 @@ export function SettingsView() {
           )}
         </div>
       </section>
+      <DataSection repo={repo} entries={entries} showToast={showToast} />
     </main>
+  );
+}
+
+function DataSection({ repo, entries, showToast }: Props) {
+  const [dir, setDir] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ error: boolean; text: string } | null>(null);
+  useEffect(() => {
+    dataDirPath().then(setDir, () => setDir(null));
+  }, []);
+
+  const run = async (fn: () => Promise<string | null>) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const text = await fn();
+      if (text) setMsg({ error: false, text });
+    } catch (e) {
+      setMsg({ error: true, text: e instanceof BackupFormatError ? e.message : `Error: ${(e as Error).message ?? e}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const importBackup = () =>
+    run(async () => {
+      const text = await openTextFile(JSON_FILTER);
+      if (text == null) return null;
+      const { entries: list, invalid } = parseBackup(text);
+      const { added, skipped } = await repo.importEntries(list);
+      const parts = [`${added} ${added === 1 ? 'juego añadido' : 'juegos añadidos'}`];
+      if (skipped) parts.push(`${skipped} ya estaban`);
+      if (invalid) parts.push(`${invalid} no válidos`);
+      if (added) showToast(`Copia importada: ${added} ${added === 1 ? 'juego' : 'juegos'}`, false);
+      return parts.join(' · ') + '.';
+    });
+
+  const exportBackup = () =>
+    run(async () => {
+      const ok = await saveFile(`playtrail-${new Date().toISOString().slice(0, 10)}.json`, JSON_FILTER, serializeBackup(entries));
+      return ok ? `Copia guardada (${entries.length} juegos).` : null;
+    });
+
+  return (
+    <section className="block">
+      <h2 className="h2">Datos</h2>
+      <p className="prose">
+        Tu biblioteca se guarda en este equipo{dir ? ':' : '.'} {dir && <code style={{ wordBreak: 'break-all' }}>{dir}</code>}
+        {dir && '. '}Cada vez que cambia se conserva la versión anterior como library.bak.json.
+      </p>
+      <p className="prose">Importar añade los juegos de una copia que aún no tengas; no modifica los que ya están.</p>
+      <div className="btnrow">
+        <button type="button" className="secondary" disabled={busy} onClick={() => void importBackup()}>
+          Importar copia…
+        </button>
+        <button type="button" className="secondary" disabled={busy || !entries.length} onClick={() => void exportBackup()}>
+          Exportar copia…
+        </button>
+        {dir && (
+          <button type="button" className="ghost" onClick={() => void openDataDir().catch((e) => setMsg({ error: true, text: String(e) }))}>
+            Abrir carpeta
+          </button>
+        )}
+      </div>
+      {msg && (
+        <p className={'hint' + (msg.error ? ' error' : '')} role={msg.error ? 'alert' : 'status'} style={{ marginTop: 10 }}>
+          {msg.text}
+        </p>
+      )}
+    </section>
   );
 }

@@ -16,7 +16,7 @@ export function cleanDescription(v: unknown): string | null {
 }
 
 /**
- * Construye un CatalogGame a partir de datos guardados (Firestore o copias antiguas), con valores
+ * Construye un CatalogGame a partir de datos guardados (archivo local o copias antiguas), con valores
  * por defecto para campos que no existían y adaptando el formato anterior: antes `rawgId` guardaba
  * el slug que da Wikidata; ahora ese valor va en `rawgSlug` y `rawgId` es el id numérico de RAWG.
  */
