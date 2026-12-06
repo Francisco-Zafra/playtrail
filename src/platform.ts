@@ -39,6 +39,15 @@ export async function storeSave(name: StoreName, contents: string): Promise<void
   lsSet(`playtrail:store:${name}`, contents);
 }
 
+/** Copia de seguridad del almacén con una etiqueta (p. ej. antes de un cambio masivo). */
+export async function storeSnapshot(name: StoreName, label: string): Promise<string | null> {
+  if (isTauri) return (await invoke<string | null>('store_snapshot', { name, label })) ?? null;
+  const cur = lsGet(`playtrail:store:${name}`);
+  if (cur == null) return null;
+  lsSet(`playtrail:store:${name}-${label}`, cur);
+  return `${name}-${label}`;
+}
+
 /** Claves de API. Nombres en minúsculas y guiones bajos (p. ej. "rawg"). */
 export async function secretGet(name: string): Promise<string | null> {
   if (isTauri) return (await invoke<string | null>('secret_get', { name })) ?? null;

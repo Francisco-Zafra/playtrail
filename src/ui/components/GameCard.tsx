@@ -4,12 +4,14 @@ import { PRIORITY_LABEL, STATUSES, STATUS_META } from '../../domain/types';
 import type { Palette } from '../theme';
 import { CoverArt, I, Icon, Stars, coverBg, SteamIcon } from './primitives';
 import { steamStoreUrl } from '../../catalog/links';
+import { durationHours } from '../../domain/library';
 
 export interface CardActions {
   setStatus(gameId: string, s: Status): void;
   rate(gameId: string, n: Rating | null, exact?: boolean): void;
   setPriority(gameId: string, p: Priority): void;
   remove(gameId: string): void;
+  openDetail(gameId: string): void;
 }
 
 interface Props {
@@ -22,14 +24,15 @@ interface Props {
   actions: CardActions;
 }
 
-/** Duración estimada (playtime de RAWG): «≈ 22 h». */
+/** Duración estimada (IGDB o playtime de RAWG): «≈ 22 h». */
 export const fmtDuration = (h: number) => `≈ ${h.toLocaleString('es', { maximumFractionDigits: 1 })} h`;
 
 export function GameCard({ entry: e, palette, index, menuOpen, onToggleMenu, onKey, actions }: Props) {
   const so = STATUS_META[e.status];
   const meta: string[] = [];
   if (e.status === 'backlog' && e.priority) meta.push('Prioridad ' + PRIORITY_LABEL[e.priority].toLowerCase());
-  if (e.game.estimatedHours != null) meta.push(fmtDuration(e.game.estimatedHours));
+  const dur = durationHours(e.game);
+  if (dur != null) meta.push(fmtDuration(dur));
 
   return (
     <div className={'card' + (menuOpen ? ' is-open' : '')} style={{ animationDelay: `${Math.min(index, 24) * 16}ms` }}>
@@ -139,11 +142,15 @@ function EditPopover({ entry: e, actions }: { entry: LibraryEntry; actions: Card
       )}
       <div className="hoursrow">
         <span>Duración</span>
-        <span className="dur" title="Media de horas de los usuarios de RAWG">
-          {e.game.estimatedHours != null ? fmtDuration(e.game.estimatedHours) : '—'}
+        <span className="dur" title={e.game.timeToBeat?.normally != null ? 'Partida normal según IGDB' : 'Media de horas de los usuarios de RAWG'}>
+          {durationHours(e.game) != null ? fmtDuration(durationHours(e.game)!) : '—'}
         </span>
       </div>
       <div className="menu-sep" aria-hidden="true" />
+      <button type="button" className="row" onClick={() => actions.openDetail(e.gameId)}>
+        <Icon d={I.info} size={15} width={1.8} />
+        Ver ficha, carátula y tiempos
+      </button>
       <button type="button" className="row danger" onClick={() => actions.remove(e.gameId)}>
         <Icon d={I.trash} size={15} width={1.8} />
         Quitar de la biblioteca

@@ -53,6 +53,22 @@ fn store_save(app: AppHandle, name: String, contents: String) -> Result<(), Stri
   fs::rename(&tmp, &path).map_err(|e| format!("no se pudo guardar {name}: {e}"))
 }
 
+/// Copia el almacén a `{name}-{label}.json` en la carpeta de datos antes de un cambio masivo.
+/// Devuelve el nombre del archivo, o None si el almacén aún no existe.
+#[tauri::command]
+fn store_snapshot(app: AppHandle, name: String, label: String) -> Result<Option<String>, String> {
+  if label.is_empty() || label.len() > 60 || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+    return Err("etiqueta de copia no válida".into());
+  }
+  let path = store_path(&app, &name)?;
+  if !path.exists() {
+    return Ok(None);
+  }
+  let file = format!("{name}-{label}.json");
+  fs::copy(&path, data_dir(&app)?.join(&file)).map_err(|e| format!("no se pudo hacer la copia: {e}"))?;
+  Ok(Some(file))
+}
+
 #[tauri::command]
 fn data_dir_path(app: AppHandle) -> Result<String, String> {
   Ok(data_dir(&app)?.to_string_lossy().into_owned())
@@ -126,6 +142,7 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       store_load,
       store_save,
+      store_snapshot,
       data_dir_path,
       secret_get,
       secret_set,

@@ -1,7 +1,7 @@
 import type { LibraryEntry, Preferences } from '../domain/types';
 
 /** Campos personales que pueden modificarse después del alta. */
-export type EntryPatch = Partial<Pick<LibraryEntry, 'status' | 'rating' | 'hoursPlayed' | 'priority'>>;
+export type EntryPatch = Partial<Pick<LibraryEntry, 'status' | 'rating' | 'hoursPlayed' | 'priority' | 'game'>>;
 
 /**
  * Acceso a la biblioteca privada de un usuario. Los componentes dependen de esta interfaz,

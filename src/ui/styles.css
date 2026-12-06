@@ -314,3 +314,39 @@ kbd { font: 500 11px/1 Inter, system-ui, sans-serif; padding: 3px 5px; border-ra
 .gd-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 560px) { .gd-top { flex-direction: column; } .gd-top .cover { width: 96px; } }
 a.act { text-decoration: none; }
+
+/* Ficha: herramientas de arte (SteamGridDB) y tiempos (IGDB) */
+.gd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.gd-hint { font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.gd-hint:hover { color: var(--fg); }
+.gd-pickhead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 14px; }
+.gd-pickhead .grow { flex: 1; }
+.gd-gamechoice { justify-content: flex-start; text-align: left; }
+.gd-art { display: grid; gap: 10px; max-height: 52vh; overflow: auto; padding: 2px; }
+.gd-art.grids { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.gd-art.logos { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.gd-art button { padding: 0; border: 0; border-radius: 8px; overflow: hidden; cursor: pointer; background: var(--sunk); box-shadow: 0 0 0 1px var(--line); transition: box-shadow .15s, transform .15s; }
+.gd-art button:hover { transform: translateY(-1px); box-shadow: 0 0 0 2px var(--accent); }
+.gd-art button.on { box-shadow: 0 0 0 3px var(--accent); }
+.gd-art.grids button { aspect-ratio: 2 / 3; }
+.gd-art.grids img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gd-art.logos button { aspect-ratio: 16 / 9; display: grid; place-items: center; background: #A8C0CC; }
+.gd-art.logos img { max-width: 86%; max-height: 78%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+
+/* Ajustes: servicios */
+.svc-list { display: flex; flex-direction: column; gap: 14px; max-width: 620px; }
+.svc { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: 12px; background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
+.svc-head { display: flex; align-items: center; gap: 10px; }
+.svc-head h3 { margin: 0; font-size: 15.5px; font-weight: 600; }
+.svc-head .grow { flex: 1; }
+.svc-state { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--sunk); color: var(--muted); }
+.svc-state.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accentink); }
+.svc-what { margin: 0; font-size: 13.5px; }
+.svc-form { gap: 12px; }
+.svc-steps { margin: 0; padding-left: 20px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.svc-get { display: inline-flex; align-items: center; text-decoration: none; }
+.svc-extra { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); align-items: flex-start; }
+
+/* Logo de la cabecera (dos máscaras: la P en el color del texto y la bandera en morado) */
+.brandmark { position: relative; display: inline-block; flex: none; }
+.brandmark > span { position: absolute; inset: 0; mask-size: contain; mask-repeat: no-repeat; mask-position: center; -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; }

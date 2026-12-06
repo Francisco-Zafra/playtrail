@@ -1,4 +1,4 @@
-import { countByStatus } from '../../domain/library';
+import { countByStatus, durationHours } from '../../domain/library';
 import type { LibraryEntry } from '../../domain/types';
 import { STATUSES, STATUS_META } from '../../domain/types';
 import type { Tokens } from '../theme';
@@ -6,9 +6,9 @@ import type { Tokens } from '../theme';
 /** Estadísticas sencillas: recuentos por estado, duración del Backlog y géneros. */
 export function StatsView({ entries, tokens }: { entries: LibraryEntry[]; tokens: Tokens }) {
   const counts = countByStatus(entries);
-  // Tiempo estimado (playtime de RAWG) de lo que queda en el Backlog.
-  const pending = entries.filter((e) => e.status === 'backlog' && e.game.estimatedHours != null);
-  const hours = pending.reduce((s, e) => s + (e.game.estimatedHours ?? 0), 0);
+  // Tiempo estimado (IGDB o playtime de RAWG) de lo que queda en el Backlog.
+  const pending = entries.filter((e) => e.status === 'backlog' && durationHours(e.game) != null);
+  const hours = pending.reduce((s, e) => s + (durationHours(e.game) ?? 0), 0);
   const rated = entries.filter((e) => e.rating != null);
 
   const genreCount = new Map<string, number>();

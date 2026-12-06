@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EntryPatch, LibraryRepository } from '../data/repository';
-import type { LibraryEntry } from '../domain/types';
+import type { CatalogGame, LibraryEntry } from '../domain/types';
 
 export interface Toast {
   id: number;
@@ -96,6 +96,28 @@ export function useLibrary(uid: string, repo: LibraryRepository) {
     [uid, repo, showToast, fail],
   );
 
+  /** Cambia datos del juego elegidos por el usuario (carátula, logo…): se puede deshacer. */
+  const patchGame = useCallback(
+    (gameId: string, patch: Partial<CatalogGame>, text: string) => {
+      const e = find(gameId);
+      if (e) update(gameId, { game: { ...e.game, ...patch } }, text);
+    },
+    [update],
+  );
+
+  /**
+   * Completa datos del juego obtenidos automáticamente (p. ej. tiempos de IGDB): sin aviso ni
+   * deshacer.
+   */
+  const enrichGame = useCallback(
+    async (gameId: string, patch: Partial<CatalogGame>) => {
+      const e = find(gameId);
+      if (!e) return;
+      await repo.update(uid, gameId, { game: { ...e.game, ...patch, externalIds: { ...e.game.externalIds, ...patch.externalIds } } });
+    },
+    [uid, repo],
+  );
+
   const undo = useCallback(() => {
     const op = history.current[history.current.length - 1];
     if (!op) {
@@ -112,5 +134,5 @@ export function useLibrary(uid: string, repo: LibraryRepository) {
     p.then(() => showToast('Cambio deshecho', false)).catch(fail);
   }, [uid, repo, showToast, fail]);
 
-  return { entries, loading, error, toast, update, add, remove, undo, showToast };
+  return { entries, loading, error, toast, update, add, remove, undo, showToast, patchGame, enrichGame };
 }

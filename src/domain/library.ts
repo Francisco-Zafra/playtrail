@@ -39,6 +39,11 @@ export function matchesFilters(e: LibraryEntry, f: Filters): boolean {
   return true;
 }
 
+/** Duración a mostrar: la partida normal de IGDB si existe; si no, el playtime de RAWG. */
+export function durationHours(g: CatalogGame): number | null {
+  return g.timeToBeat?.normally ?? g.estimatedHours;
+}
+
 const desc = (a: number | null, b: number | null) => (b ?? -1) - (a ?? -1);
 
 export function sortEntries(list: LibraryEntry[], sort: Preferences['sort']): LibraryEntry[] {
@@ -52,7 +57,7 @@ export function sortEntries(list: LibraryEntry[], sort: Preferences['sort']): Li
       case 'hours':
         return desc(a.hoursPlayed, b.hoursPlayed) || b.createdAt - a.createdAt;
       case 'estimated':
-        return desc(a.game.estimatedHours, b.game.estimatedHours) || b.createdAt - a.createdAt;
+        return desc(durationHours(a.game), durationHours(b.game)) || b.createdAt - a.createdAt;
       default:
         return b.createdAt - a.createdAt;
     }
@@ -87,6 +92,7 @@ export function findDuplicate(entries: LibraryEntry[], game: CatalogGame): Libra
     if (ids.wikidataId && x.wikidataId === ids.wikidataId) return true;
     if (ids.steamAppId && x.steamAppId === ids.steamAppId) return true;
     if (ids.igdbId && x.igdbId === ids.igdbId) return true;
+    if (ids.igdbGameId && x.igdbGameId === ids.igdbGameId) return true;
     if (ids.rawgId && x.rawgId === ids.rawgId) return true;
     if (ids.rawgSlug && x.rawgSlug === ids.rawgSlug) return true;
     if ((game.source === 'manual' || e.game.source === 'manual') && titleKey(e.game.title) === key) return true;

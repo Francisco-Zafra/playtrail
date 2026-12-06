@@ -3,6 +3,9 @@ import { useState } from 'react';
 import type { CatalogGame, Rating } from '../../domain/types';
 import { rawgResized } from '../../catalog/rawg';
 import { generatedCover, type Palette } from '../theme';
+import logoFlag from '../assets/logo-flag.png';
+import logoOutline from '../assets/logo-outline.png';
+import logoShape from '../assets/logo-shape.png';
 
 const STAR_PATH = 'M12 3.6l2.5 5.3 5.8.7-4.3 4 1.1 5.8L12 16.6l-5.1 2.8 1.1-5.8-4.3-4 5.8-.7z';
 
@@ -23,16 +26,28 @@ export const I = {
   trash: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12',
   system: 'M4 5h16v11H4zM9 20h6M12 16v4',
   light: 'M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4',
+  info: 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM12 11v5.5M12 7.6v.4',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   dark: 'M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z',
 };
 
-export function Logo() {
+/**
+ * Logo de Playtrail. La «P» toma el color del texto (se ve en tema claro y oscuro), la bandera
+ * conserva su morado y su contorno va en el color del fondo para separarla de la P. Las capas son
+ * máscaras sacadas de src-tauri/icons/logo-transparent.png.
+ */
+export function Logo({ size = 26 }: { size?: number }) {
+  const layer = (src: string, background: string): React.CSSProperties => ({
+    background,
+    maskImage: `url(${src})`,
+    WebkitMaskImage: `url(${src})`,
+  });
   return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <rect x="3" y="2" width="10" height="14" rx="2" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M16 5v11a2 2 0 0 1-2 2H7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
+    <span className="brandmark" aria-hidden="true" style={{ width: size, height: size }}>
+      <span style={layer(logoShape, 'currentColor')} />
+      <span style={layer(logoFlag, '#C6A3F0')} />
+      <span style={layer(logoOutline, 'var(--bg)')} />
+    </span>
   );
 }
 

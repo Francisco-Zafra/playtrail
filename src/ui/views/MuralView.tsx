@@ -14,18 +14,20 @@ import {
   type Placed,
   type Weight,
 } from '../../domain/mural';
+import { durationHours } from '../../domain/library';
 import type { LibraryEntry, Status } from '../../domain/types';
 import { generatedCover, type Palette } from '../theme';
 import { Chevron } from '../components/primitives';
 import { fmtDuration } from '../components/GameCard';
-import { GameDetail } from '../components/GameDetail';
-import { saveFile } from '../../platform';
+import { httpFetch, isTauri, saveFile } from '../../platform';
+import type { CatalogGame } from '../../domain/types';
+import type { Services } from '../../state/services';
 
 /**
  * Mural: póster con los logos de tus juegos, listo para compartir (diseño «Mural (rediseño)»).
- * Logos transparentes del CDN de Steam cuando hay AppID; si no, la imagen del juego en círculo; si
+ * Logo elegido (SteamGridDB) o el del CDN de Steam; si no hay, la imagen del juego en círculo; si
  * no hay imagen, un círculo con el título. La misma composición se pinta en el DOM y, al
- * descargar, en un canvas (Steam y RAWG permiten CORS).
+ * descargar, en un canvas (Steam y RAWG permiten CORS; SteamGridDB se carga como blob).
  */
 type Filter = Extract<Status, 'completed' | 'playing' | 'backlog'> | 'all';
 type SizeBy = 'rating' | 'duration' | 'equal';
@@ -79,10 +81,27 @@ type Visual =
 
 const steamLogo = (appId: string) => `https://shared.steamstatic.com/store_item_assets/steam/apps/${appId}/logo.png`;
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+/**
+ * Imágenes de SteamGridDB e IGDB: en la app de escritorio se descargan por la parte nativa y se usan como
+ * blob, para poder recortarlas y exportarlas sin depender de las cabeceras CORS de su CDN.
+ */
+async function loadImage(src: string): Promise<HTMLImageElement | null> {
+  if (isTauri && /^https:\/\/([a-z0-9.-]*steamgriddb\.com|images\.igdb\.com)\//i.test(src)) {
+    try {
+      const res = await httpFetch(src);
+      if (!res.ok) return null;
+      return await loadPlain(URL.createObjectURL(await res.blob()), false);
+    } catch {
+      return null;
+    }
+  }
+  return loadPlain(src, true);
+}
+
+function loadPlain(src: string, cors: boolean): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (cors) img.crossOrigin = 'anonymous';
     img.referrerPolicy = 'no-referrer';
     img.onload = () => resolve(img.naturalWidth > 1 ? img : null);
     img.onerror = () => resolve(null);
@@ -121,10 +140,10 @@ function opaqueBox(img: HTMLImageElement) {
 
 async function resolveVisual(e: LibraryEntry): Promise<Visual> {
   const g = e.game;
-  if (g.externalIds.steamAppId) {
-    const src = steamLogo(g.externalIds.steamAppId);
+  for (const src of [g.logoUrl, g.externalIds.steamAppId && steamLogo(g.externalIds.steamAppId)]) {
+    if (!src) continue;
     const img = await loadImage(src);
-    if (img) return { kind: 'logo', img, src, ...opaqueBox(img) };
+    if (img) return { kind: 'logo', img, src: img.src, ...opaqueBox(img) };
   }
   for (const src of [rawgResized(g.backdropUrl), g.backdropUrl, g.coverUrl]) {
     if (!src) continue;
@@ -140,8 +159,11 @@ interface Item {
   weight: Weight;
 }
 
+/** Las imágenes se recuerdan por juego y logo elegido (si cambia el logo, se vuelve a cargar). */
+const vkey = (e: LibraryEntry) => `${e.gameId}|${e.game.logoUrl ?? ''}`;
+
 const tip = (e: LibraryEntry) =>
-  e.game.title + (e.rating ? ` · ${e.rating}/5` : '') + (e.game.estimatedHours != null ? ` · ${fmtDuration(e.game.estimatedHours)}` : '');
+  e.game.title + (e.rating ? ` · ${e.rating}/5` : '') + (durationHours(e.game) != null ? ` · ${fmtDuration(durationHours(e.game)!)}` : '');
 
 /** Pieza en el DOM: logo recortado, imagen en círculo o círculo con el título. */
 function PieceView({ item, p, index, palette, onOpen }: { item: Item; p: Placed; index: number; palette: Palette; onOpen(): void }) {
@@ -295,7 +317,15 @@ function renderPoster(items: Item[], placed: Placed[], format: Format, title: st
 
 /* ---------- Vista ---------- */
 
-export function MuralView({ entries, palette }: { entries: LibraryEntry[]; palette: Palette }) {
+interface MuralProps {
+  entries: LibraryEntry[];
+  palette: Palette;
+  services: Services;
+  onOpen(gameId: string): void;
+  onEnrich(gameId: string, patch: Partial<CatalogGame>): Promise<void>;
+}
+
+export function MuralView({ entries, palette, services, onOpen, onEnrich }: MuralProps) {
   const [filter, setFilter] = useState<Filter>('completed');
   const [sizeBy, setSizeBy] = useState<SizeBy>('rating');
   const [format, setFormat] = useState<Format>('wide');
@@ -303,8 +333,9 @@ export function MuralView({ entries, palette }: { entries: LibraryEntry[]; palet
   const [visuals, setVisuals] = useState<Map<string, Visual>>(new Map());
   const [avail, setAvail] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const openEntry = openId ? entries.find((e) => e.gameId === openId) : undefined;
+  const [fill, setFill] = useState<{ done: number; total: number; found: number } | null>(null);
+  const [fillMsg, setFillMsg] = useState<string | null>(null);
+  const tried = useRef(new Set<string>());
   const bg = POSTER_BG;
   const ink = posterInk(bg);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -314,9 +345,9 @@ export function MuralView({ entries, palette }: { entries: LibraryEntry[]; palet
   // Carga de imágenes (se recuerdan entre filtros).
   useEffect(() => {
     let alive = true;
-    const missing = list.filter((e) => !visuals.has(e.gameId));
+    const missing = list.filter((e) => !visuals.has(vkey(e)));
     if (!missing.length) return;
-    void Promise.all(missing.map(async (e) => [e.gameId, await resolveVisual(e)] as const)).then((pairs) => {
+    void Promise.all(missing.map(async (e) => [vkey(e), await resolveVisual(e)] as const)).then((pairs) => {
       if (!alive) return;
       setVisuals((prev) => {
         const next = new Map(prev);
@@ -338,16 +369,16 @@ export function MuralView({ entries, palette }: { entries: LibraryEntry[]; palet
     return () => ro.disconnect();
   }, []);
 
-  const loaded = list.filter((e) => visuals.has(e.gameId)).length;
+  const loaded = list.filter((e) => visuals.has(vkey(e))).length;
   const ready = loaded === list.length;
 
   const { items, placed } = useMemo(() => {
     if (!ready) return { items: [] as Item[], placed: [] as Placed[] };
-    const byDuration = weightByQuantile(list.map((e) => e.game.estimatedHours));
+    const byDuration = weightByQuantile(list.map((e) => durationHours(e.game)));
     const weighted: Item[] = list.map((entry) => ({
       entry,
-      visual: visuals.get(entry.gameId)!,
-      weight: sizeBy === 'equal' ? 'm' : sizeBy === 'rating' ? weightByRating(entry.rating) : byDuration(entry.game.estimatedHours),
+      visual: visuals.get(vkey(entry))!,
+      weight: sizeBy === 'equal' ? 'm' : sizeBy === 'rating' ? weightByRating(entry.rating) : byDuration(durationHours(entry.game)),
     }));
     const seq = biggestFirst(weighted, seed);
     const pieces = seq.map((it) => {
@@ -361,6 +392,49 @@ export function MuralView({ entries, palette }: { entries: LibraryEntry[]; palet
   const fit = avail ? Math.min(1, avail / F.w) : 1;
   const n = list.length;
   const count = n === 1 ? '1 juego' : `${n} juegos`;
+
+  // Juegos de la lista que se ven como círculo (sin logo) y aún no se han buscado en SteamGridDB
+  // (un sgdbId guardado sin logo significa que ya se buscó y no tiene).
+  const noLogo = ready
+    ? list.filter((e) => visuals.get(vkey(e))?.kind !== 'logo' && !e.game.logoUrl && !e.game.externalIds.sgdbId && !tried.current.has(e.gameId))
+    : [];
+
+  /** Busca en SteamGridDB el logo mejor valorado de cada juego sin logo y lo guarda. */
+  const fillLogos = async () => {
+    const sgdb = services.sgdb;
+    if (!sgdb || fill) return;
+    const todo = noLogo.slice();
+    let found = 0;
+    let failed = 0;
+    setFillMsg(null);
+    setFill({ done: 0, total: todo.length, found });
+    for (const [i, e] of todo.entries()) {
+      tried.current.add(e.gameId);
+      try {
+        const hit = await sgdb.match(e.game);
+        if (hit) {
+          const [best] = await sgdb.images('logos', hit.id);
+          const patch: Partial<CatalogGame> = { externalIds: { ...e.game.externalIds, sgdbId: String(hit.id) } };
+          if (best) {
+            patch.logoUrl = best.url;
+            found++;
+          }
+          await onEnrich(e.gameId, patch);
+        }
+      } catch {
+        failed++;
+      }
+      setFill({ done: i + 1, total: todo.length, found });
+    }
+    setFill(null);
+    const rest = todo.length - found;
+    setFillMsg(
+      `${found} ${found === 1 ? 'logo encontrado' : 'logos encontrados'}` +
+        (rest ? ` · ${rest} sin logo (puedes elegirlo a mano desde su ficha)` : '') +
+        (failed ? ` · ${failed} con error` : '') +
+        '.',
+    );
+  };
 
   const download = async () => {
     setBusy(true);
@@ -389,6 +463,11 @@ export function MuralView({ entries, palette }: { entries: LibraryEntry[]; palet
           <p className="mu-sub">Un póster con tus juegos, listo para compartir.</p>
         </div>
         <div className="mu-actions">
+          {services.sgdb && (noLogo.length > 0 || fill) && (
+            <button type="button" className="mu-btn2" onClick={() => void fillLogos()} disabled={!!fill} title="Busca en SteamGridDB los logos de los juegos que salen en círculo">
+              {fill ? `Buscando logos… ${fill.done}/${fill.total}` : `Buscar ${noLogo.length === 1 ? '1 logo' : `${noLogo.length} logos`}`}
+            </button>
+          )}
           <button type="button" className="mu-btn2" onClick={() => setSeed((s) => s + 1)} disabled={!ready || !n}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M16 4h4v4M4 20l16-16M20 16v4h-4M15 15l5 5M4 4l5 5" />
@@ -459,7 +538,7 @@ export function MuralView({ entries, palette }: { entries: LibraryEntry[]; palet
           )}
           <div className="mu-wall" key={`${filter}-${sizeBy}-${format}-${seed}`}>
             {items.map((it, i) => (
-              <PieceView key={it.entry.gameId} item={it} p={placed[i]} index={i} palette={palette} onOpen={() => setOpenId(it.entry.gameId)} />
+              <PieceView key={it.entry.gameId} item={it} p={placed[i]} index={i} palette={palette} onOpen={() => onOpen(it.entry.gameId)} />
             ))}
           </div>
           <div className="mu-pfoot">
@@ -475,12 +554,24 @@ export function MuralView({ entries, palette }: { entries: LibraryEntry[]; palet
         </div>
       </div>
 
-      {openEntry && <GameDetail entry={openEntry} palette={palette} onClose={() => setOpenId(null)} />}
+      {fillMsg && (
+        <p className="hint" role="status" style={{ textAlign: 'center' }}>
+          {fillMsg}
+        </p>
+      )}
 
       {n === 0 && <p className="mu-empty">Aún no hay juegos en esta lista.</p>}
 
       <p className="attrib mu-attrib">
-        Logos de Steam e imágenes de{' '}
+        Logos de Steam y{' '}
+        <a href="https://www.steamgriddb.com/" target="_blank" rel="noreferrer">
+          SteamGridDB
+        </a>
+        ; imágenes de{' '}
+        <a href="https://www.igdb.com/" target="_blank" rel="noreferrer">
+          IGDB
+        </a>{' '}
+        y{' '}
         <a href="https://rawg.io/" target="_blank" rel="noreferrer">
           RAWG
         </a>

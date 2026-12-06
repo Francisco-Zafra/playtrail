@@ -36,6 +36,21 @@
         },
         {
           "url": "https://www.wikidata.org/*"
+        },
+        {
+          "url": "https://www.steamgriddb.com/api/v2/*"
+        },
+        {
+          "url": "https://*.steamgriddb.com/*"
+        },
+        {
+          "url": "https://id.twitch.tv/oauth2/token*"
+        },
+        {
+          "url": "https://api.igdb.com/v4/*"
+        },
+        {
+          "url": "https://images.igdb.com/*"
         }
       ]
     }

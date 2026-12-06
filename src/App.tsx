@@ -1,14 +1,14 @@
 import type * as React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CatalogService } from './catalog/service';
 import { LocalLibraryRepository, LocalSettingsRepository } from './data/localRepository';
-import type { Priority, Rating, Status } from './domain/types';
+import type { CatalogGame, Priority, Rating, Status } from './domain/types';
 import { STATUS_META } from './domain/types';
 import { useLibrary } from './state/library';
 import { usePreferences } from './state/preferences';
-import { useRawgKey } from './state/rawgKey';
+import { useServices } from './state/services';
 import { AddGameModal } from './ui/components/AddGameModal';
 import type { CardActions } from './ui/components/GameCard';
+import { GameDetail } from './ui/components/GameDetail';
 import { Header } from './ui/components/Header';
 import { useRoute } from './ui/router';
 import { PALETTES, cssVars } from './ui/theme';
@@ -54,8 +54,8 @@ export default function App() {
   const libRepo = useMemo(() => new LocalLibraryRepository(store), []);
   const setRepo = useMemo(() => new LocalSettingsRepository(store), []);
   useEffect(routeExternalLinks, []);
-  const rawgKey = useRawgKey();
-  const catalog = useMemo(() => new CatalogService(rawgKey ?? null), [rawgKey]);
+  const services = useServices();
+  const { catalog } = services;
   const [prefs, setPrefs] = usePreferences(uid, setRepo);
   const lib = useLibrary(uid, libRepo);
   const route = useRoute();
@@ -63,6 +63,8 @@ export default function App() {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState<{ q: string } | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detailEntry = detailId ? lib.entries.find((e) => e.gameId === detailId) : undefined;
 
   const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && sysDark);
   const palette = PALETTES[prefs.palette];
@@ -85,6 +87,23 @@ export default function App() {
       setMenuFor(null);
       lib.remove(id);
     },
+    openDetail: (id) => {
+      setMenuFor(null);
+      setDetailId(id);
+    },
+  };
+
+  /**
+   * Al añadir un juego que no viene de IGDB (RAWG, Wikidata, manual), si IGDB está configurado se
+   * consultan sus tiempos en segundo plano. Los de IGDB ya los traen.
+   */
+  const addTimes = (entry: { gameId: string; game: CatalogGame }) => {
+    const igdb = services.igdb;
+    if (!igdb || entry.game.timeToBeat !== undefined) return;
+    igdb
+      .lookup(entry.game)
+      .then((r) => r && lib.enrichGame(entry.gameId, { timeToBeat: r.timeToBeat, externalIds: { igdbGameId: r.igdbGameId } }))
+      .catch(() => {});
   };
 
   const openExisting = useCallback(
@@ -172,8 +191,8 @@ export default function App() {
       )}
       {route === 'estadisticas' && <StatsView entries={lib.entries} tokens={tokens} />}
       {route === 'descubrir' && <DiscoverView />}
-      {route === 'mural' && <MuralView entries={lib.entries} palette={palette} />}
-      {route === 'ajustes' && <SettingsView repo={libRepo} entries={lib.entries} showToast={lib.showToast} />}
+      {route === 'mural' && <MuralView entries={lib.entries} palette={palette} services={services} onOpen={setDetailId} onEnrich={lib.enrichGame} />}
+      {route === 'ajustes' && <SettingsView repo={libRepo} entries={lib.entries} showToast={lib.showToast} services={services} onEnrich={lib.enrichGame} />}
 
       {addOpen && (
         <AddGameModal
@@ -182,9 +201,23 @@ export default function App() {
           entries={lib.entries}
           palette={palette}
           tokens={tokens}
-          onAdd={(entry) => lib.add(entry, `${entry.game.title} añadido a ${STATUS_META[entry.status].many}`)}
+          onAdd={async (entry) => {
+            await lib.add(entry, `${entry.game.title} añadido a ${STATUS_META[entry.status].many}`);
+            addTimes(entry);
+          }}
           onOpenExisting={openExisting}
           onClose={() => setAddOpen(null)}
+        />
+      )}
+
+      {detailEntry && (
+        <GameDetail
+          entry={detailEntry}
+          palette={palette}
+          services={services}
+          onPatchGame={lib.patchGame}
+          onEnrich={lib.enrichGame}
+          onClose={() => setDetailId(null)}
         />
       )}
 

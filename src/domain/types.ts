@@ -15,21 +15,39 @@ export type Priority = (typeof PRIORITIES)[number];
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
 /** Origen de los metadatos de un juego. */
-export type CatalogSource = 'rawg' | 'wikidata' | 'manual';
+export type CatalogSource = 'igdb' | 'rawg' | 'wikidata' | 'manual';
 
 export interface ExternalIds {
   wikidataId?: string;
   steamAppId?: string;
-  /** Slug de IGDB (Wikidata P5794). */
+  /** Slug de IGDB (lo da IGDB y también Wikidata P5794). */
   igdbId?: string;
   /** Identificador numérico original de RAWG. */
   rawgId?: string;
   /** Slug de RAWG (lo da RAWG y también Wikidata P9968). */
   rawgSlug?: string;
+  /** Identificador numérico de IGDB (API v4). */
+  igdbGameId?: string;
+  /** Identificador de juego en SteamGridDB. */
+  sgdbId?: string;
+}
+
+/** Tiempos para completar un juego según IGDB, en horas. */
+export interface TimeToBeat {
+  /** Solo la historia, deprisa. */
+  hastily: number | null;
+  /** Partida normal. */
+  normally: number | null;
+  /** Al 100 %. */
+  completely: number | null;
+  /** Número de personas que han enviado su tiempo. */
+  count: number | null;
+  /** Momento de la consulta (ISO). */
+  fetchedAt: string;
 }
 
 export interface CatalogGame {
-  /** Identificador interno estable: `rawg-123` (RAWG), `wd-Q123` (Wikidata) o `m-<id>` (alta manual). */
+  /** Identificador interno estable: `igdb-123` (IGDB), `rawg-123` (RAWG), `wd-Q123` (Wikidata) o `m-<id>` (alta manual). */
   id: string;
   title: string;
   /** Carátula vertical (2:3), p. ej. la oficial de Steam. */
@@ -43,8 +61,12 @@ export interface CatalogGame {
   description: string | null;
   /** Fecha ISO (YYYY, YYYY-MM o YYYY-MM-DD), con la precisión que dé la fuente. */
   releaseDate: string | null;
-  /** Duración estimada en horas para completar el juego. NO son horas jugadas. */
+  /** Duración estimada en horas para completar el juego (playtime de RAWG). NO son horas jugadas. */
   estimatedHours: number | null;
+  /** Tiempos de IGDB; si existen, mandan sobre estimatedHours. null = consultado y sin datos. */
+  timeToBeat?: TimeToBeat | null;
+  /** Logo transparente elegido (SteamGridDB) para el mural; manda sobre el de Steam. */
+  logoUrl?: string | null;
   platforms: string[];
   externalIds: ExternalIds;
   source: CatalogSource;

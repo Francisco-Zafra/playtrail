@@ -81,9 +81,9 @@ export function AddGameModal({ initialQuery, catalog, entries, palette, tokens, 
     if (dup) return onOpenExisting(dup.gameId);
     setSel(g);
     setHi(i);
-    // Completa la ficha (descripción, desarrolladores, AppID de Steam) solo para el juego elegido.
+    // Completa la ficha solo para el juego elegido (RAWG: descripción, desarrolladores, AppID de Steam; IGDB: tiempos).
     enrichRef.current?.abort();
-    if (g.source === 'rawg') {
+    if (g.source === 'rawg' || g.source === 'igdb') {
       const ctrl = new AbortController();
       enrichRef.current = ctrl;
       setEnriching(true);
@@ -455,7 +455,7 @@ export function Attribution({ provider }: { provider: CatalogProvider }) {
       <a href={provider.attribution.url} target="_blank" rel="noreferrer">
         {provider.attribution.label}
       </a>
-      {provider.id === 'wikidata' ? ' (CC0)' : ''} · carátulas de Steam cuando existen.
+      {provider.id === 'wikidata' ? ' (CC0)' : ''}{provider.id === 'igdb' ? '' : ' · carátulas de Steam cuando existen'}.
     </p>
   );
 }

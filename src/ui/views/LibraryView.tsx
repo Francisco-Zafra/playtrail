@@ -326,23 +326,33 @@ export function LibraryView(props: Props) {
           </span>
         </p>
       )}
-      {entries.some((e) => e.game.source === 'rawg') && (
-        <p className="attrib" style={{ marginTop: 24 }}>
-          Datos de juegos de{' '}
-          <a href="https://rawg.io/" target="_blank" rel="noreferrer">
-            RAWG
-          </a>
-          {entries.some((e) => e.game.source === 'wikidata') && (
-            <>
-              {' '}y{' '}
-              <a href="https://www.wikidata.org/" target="_blank" rel="noreferrer">
-                Wikidata
-              </a>
-            </>
-          )}
-          .
-        </p>
-      )}
+      <SourceCredits entries={entries} />
     </main>
+  );
+}
+
+const SOURCES = [
+  ['igdb', 'IGDB', 'https://www.igdb.com/'],
+  ['rawg', 'RAWG', 'https://rawg.io/'],
+  ['wikidata', 'Wikidata', 'https://www.wikidata.org/'],
+] as const;
+
+/** Atribución de las fuentes de datos que aparecen en la biblioteca. */
+function SourceCredits({ entries }: { entries: LibraryEntry[] }) {
+  const used = SOURCES.filter(([id]) => entries.some((e) => e.game.source === id));
+  if (!used.length) return null;
+  return (
+    <p className="attrib" style={{ marginTop: 24 }}>
+      Datos de juegos de{' '}
+      {used.map(([id, label, url], i) => (
+        <span key={id}>
+          {i > 0 && (i === used.length - 1 ? ' y ' : ', ')}
+          <a href={url} target="_blank" rel="noreferrer">
+            {label}
+          </a>
+        </span>
+      ))}
+      .
+    </p>
   );
 }
