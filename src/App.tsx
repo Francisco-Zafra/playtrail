@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LocalLibraryRepository, LocalSettingsRepository } from './data/localRepository';
 import type { CatalogGame, Priority, Rating, Status } from './domain/types';
 import { STATUS_META } from './domain/types';
@@ -74,7 +74,10 @@ export default function App() {
   const actions: CardActions = {
     setStatus: (id, s: Status) => lib.update(id, { status: s }, `${title(id)} · ${STATUS_META[s].one}`),
     rate: (id, n: Rating | null, exact?: boolean) => {
-      const cur = lib.entries.find((e) => e.gameId === id)?.rating ?? null;
+      const entry = lib.entries.find((e) => e.gameId === id);
+      // Los juegos del Backlog no se valoran: aún no se han jugado.
+      if (!entry || entry.status === 'backlog') return;
+      const cur = entry.rating;
       const r = exact ? n : cur === n ? null : n;
       lib.update(id, { rating: r }, `${title(id)} · ${r ? `${r} de 5` : 'sin valoración'}`);
     },
@@ -105,6 +108,30 @@ export default function App() {
       .then((r) => r && lib.enrichGame(entry.gameId, { timeToBeat: r.timeToBeat, externalIds: { igdbGameId: r.igdbGameId } }))
       .catch(() => {});
   };
+
+  /**
+   * Nota de IGDB de los juegos que aún no la tienen (fichas anteriores a guardarla o altas desde
+   * otras fuentes): una sola consulta para todos. Cada juego se pide una vez por sesión.
+   */
+  const ratingsAsked = useRef(new Set<string>());
+  useEffect(() => {
+    const igdb = services.igdb;
+    if (!igdb || lib.loading) return;
+    const missing = lib.entries.filter((e) => e.game.externalIds.igdbGameId && e.game.igdbRating === undefined && !ratingsAsked.current.has(e.gameId));
+    if (!missing.length) return;
+    for (const e of missing) ratingsAsked.current.add(e.gameId);
+    igdb
+      .ratings(missing.map((e) => Number(e.game.externalIds.igdbGameId)))
+      .then(async (found) => {
+        for (const e of missing) {
+          const r = found.get(Number(e.game.externalIds.igdbGameId));
+          if (r) await lib.enrichGame(e.gameId, r);
+        }
+      })
+      .catch(() => {
+        // Sin red o sin credenciales: se reintentará en otra sesión.
+      });
+  }, [services.igdb, lib.loading, lib.entries, lib.enrichGame]);
 
   const openExisting = useCallback(
     (gameId: string) => {
@@ -137,7 +164,11 @@ export default function App() {
       const typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing && !addOpen) {
         e.preventDefault();
-        lib.undo();
+        const own = lib.toast?.onUndo;
+        if (own) {
+          own();
+          lib.showToast('Cambio deshecho', false);
+        } else lib.undo();
       }
       if (e.key === 'Escape' && menuFor) {
         const id = menuFor;
@@ -157,7 +188,7 @@ export default function App() {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('mousedown', onDown);
     };
-  }, [menuFor, addOpen, lib.undo]);
+  }, [menuFor, addOpen, lib.undo, lib.toast, lib.showToast]);
 
   return (
     <Themed dark={dark} palette={prefs.palette}>
@@ -190,7 +221,22 @@ export default function App() {
         />
       )}
       {route === 'estadisticas' && <StatsView entries={lib.entries} tokens={tokens} />}
-      {route === 'descubrir' && <DiscoverView />}
+      {route === 'descubrir' && (
+        <DiscoverView
+          store={store}
+          entries={lib.entries}
+          libraryReady={!lib.loading && !lib.error}
+          palette={palette}
+          services={services}
+          onAdd={async (entry, text) => {
+            await lib.add(entry, text);
+            addTimes(entry);
+          }}
+          onStart={(id) => actions.setStatus(id, 'playing')}
+          showToast={(text, onUndo) => lib.showToast(text, true, onUndo)}
+          onOpen={setDetailId}
+        />
+      )}
       {route === 'mural' && <MuralView entries={lib.entries} palette={palette} services={services} onOpen={setDetailId} onEnrich={lib.enrichGame} />}
       {route === 'ajustes' && <SettingsView repo={libRepo} entries={lib.entries} showToast={lib.showToast} services={services} onEnrich={lib.enrichGame} />}
 
@@ -225,7 +271,16 @@ export default function App() {
         <div key={lib.toast.id} className={'toast' + (lib.toast.canUndo ? '' : ' noundo')} role="status">
           <span>{lib.toast.text}</span>
           {lib.toast.canUndo && (
-            <button type="button" onClick={lib.undo}>
+            <button
+              type="button"
+              onClick={() => {
+                const own = lib.toast?.onUndo;
+                if (own) {
+                  own();
+                  lib.showToast('Cambio deshecho', false);
+                } else lib.undo();
+              }}
+            >
               Deshacer
             </button>
           )}

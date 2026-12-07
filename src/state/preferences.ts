@@ -11,7 +11,7 @@ export function sanitizePrefs(raw: Partial<Preferences> | null | undefined): Pre
   if (!raw || typeof raw !== 'object') return p;
   if (raw.theme === 'system' || raw.theme === 'light' || raw.theme === 'dark') p.theme = raw.theme;
   if (raw.palette && raw.palette in PALETTES) p.palette = raw.palette;
-  if (raw.sort && ['recent', 'title', 'rating', 'hours', 'estimated'].includes(raw.sort)) p.sort = raw.sort;
+  if (raw.sort && ['recent', 'title', 'rating', 'hours', 'estimated', 'shortest'].includes(raw.sort)) p.sort = raw.sort;
   if (raw.status === 'all' || isStatus(raw.status)) p.status = raw.status;
   if (typeof raw.genre === 'string') p.genre = raw.genre.slice(0, 100);
   if (raw.priority === '' || isPriority(raw.priority)) p.priority = raw.priority;

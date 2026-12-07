@@ -6,6 +6,8 @@ export interface Toast {
   id: number;
   text: string;
   canUndo: boolean;
+  /** Deshacer propio (p. ej. un descarte en Descubrir); si no hay, se deshace el último cambio de la biblioteca. */
+  onUndo?: () => void;
 }
 
 type UndoOp =
@@ -44,9 +46,9 @@ export function useLibrary(uid: string, repo: LibraryRepository) {
     );
   }, [uid, repo]);
 
-  const showToast = useCallback((text: string, canUndo: boolean) => {
+  const showToast = useCallback((text: string, canUndo: boolean, onUndo?: () => void) => {
     const id = ++toastId.current;
-    setToast({ id, text, canUndo });
+    setToast({ id, text, canUndo, ...(onUndo ? { onUndo } : {}) });
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast((t) => (t && t.id === id ? null : t)), 5000);
   }, []);

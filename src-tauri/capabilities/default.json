@@ -51,6 +51,15 @@
         },
         {
           "url": "https://images.igdb.com/*"
+        },
+        {
+          "url": "https://store.steampowered.com/appreviews/*"
+        },
+        {
+          "url": "https://steamspy.com/api.php*"
+        },
+        {
+          "url": "https://store.steampowered.com/api/appdetails*"
         }
       ]
     }

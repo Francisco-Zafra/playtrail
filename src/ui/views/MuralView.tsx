@@ -85,7 +85,12 @@ const steamLogo = (appId: string) => `https://shared.steamstatic.com/store_item_
  * Imágenes de SteamGridDB e IGDB: en la app de escritorio se descargan por la parte nativa y se usan como
  * blob, para poder recortarlas y exportarlas sin depender de las cabeceras CORS de su CDN.
  */
-async function loadImage(src: string): Promise<HTMLImageElement | null> {
+/** Una imagen que no responde no debe bloquear el mural: pasados 15 s se da por perdida. */
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return Promise.race([loadImageRaw(src), new Promise<null>((res) => setTimeout(() => res(null), 15000))]);
+}
+
+async function loadImageRaw(src: string): Promise<HTMLImageElement | null> {
   if (isTauri && /^https:\/\/([a-z0-9.-]*steamgriddb\.com|images\.igdb\.com)\//i.test(src)) {
     try {
       const res = await httpFetch(src);
@@ -342,22 +347,29 @@ export function MuralView({ entries, palette, services, onOpen, onEnrich }: Mura
 
   const list = useMemo(() => entries.filter((e) => filter === 'all' || e.status === filter), [entries, filter]);
 
-  // Carga de imágenes (se recuerdan entre filtros).
+  // Carga de imágenes (se recuerdan entre filtros). Cada imagen se guarda en cuanto llega y no se
+  // cancela si cambia la biblioteca entretanto (p. ej. al guardar notas o logos juego a juego):
+  // el resultado va por clave, así que nunca se mezcla con otro juego.
+  const loading = useRef(new Set<string>());
+  const alive = useRef(true);
   useEffect(() => {
-    let alive = true;
-    const missing = list.filter((e) => !visuals.has(vkey(e)));
-    if (!missing.length) return;
-    void Promise.all(missing.map(async (e) => [vkey(e), await resolveVisual(e)] as const)).then((pairs) => {
-      if (!alive) return;
-      setVisuals((prev) => {
-        const next = new Map(prev);
-        for (const [id, v] of pairs) next.set(id, v);
-        return next;
-      });
-    });
+    alive.current = true;
     return () => {
-      alive = false;
+      alive.current = false;
     };
+  }, []);
+  useEffect(() => {
+    for (const e of list) {
+      const k = vkey(e);
+      if (visuals.has(k) || loading.current.has(k)) continue;
+      loading.current.add(k);
+      void resolveVisual(e)
+        .catch((): Visual => ({ kind: 'none' }))
+        .then((v) => {
+          loading.current.delete(k);
+          if (alive.current) setVisuals((prev) => new Map(prev).set(k, v));
+        });
+    }
   }, [list, visuals]);
 
   useEffect(() => {

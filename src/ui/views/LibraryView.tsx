@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { countByStatus, genresOf, matchesFilters, sortEntries } from '../../domain/library';
 import type { LibraryEntry, Preferences, Rating, Status } from '../../domain/types';
 import { STATUSES, STATUS_META } from '../../domain/types';
@@ -197,15 +197,7 @@ export function LibraryView(props: Props) {
               <Chevron />
             </span>
             <span className="vsep" aria-hidden="true" />
-            <span className="selw">
-              <select className="sel strong" aria-label="Ordenar por" value={prefs.sort === 'hours' ? 'estimated' : prefs.sort} onChange={(e) => setPrefs({ sort: e.target.value as Preferences['sort'] })}>
-                <option value="recent">Añadidos recientemente</option>
-                <option value="title">Título</option>
-                <option value="rating">Valoración</option>
-                <option value="estimated">Duración</option>
-              </select>
-              <Chevron />
-            </span>
+            <SortMenu value={prefs.sort === 'hours' ? 'estimated' : prefs.sort} onChange={(sort) => setPrefs({ sort })} backlog={prefs.status === 'backlog'} />
             {anyFilter && (
               <button type="button" className="ghost" onClick={clearFilters} style={{ marginLeft: 8 }}>
                 Limpiar
@@ -354,5 +346,82 @@ function SourceCredits({ entries }: { entries: LibraryEntry[] }) {
       ))}
       .
     </p>
+  );
+}
+
+const SORTS: [Preferences['sort'], string][] = [
+  ['recent', 'Añadidos recientemente'],
+  ['title', 'Título'],
+  ['rating', 'Valoración'],
+  ['shortest', 'Duración: más cortos'],
+  ['estimated', 'Duración: más largos'],
+];
+
+/**
+ * Selector de orden. Es un menú propio y no un <select>: la lista nativa de Windows se abre desde
+ * el borde izquierdo y, pegada al lado derecho de la ventana, se salía de ella. Este se alinea a la
+ * derecha. Teclas ↑ ↓ para moverse y Escape para cerrar.
+ */
+function SortMenu({ value, onChange, backlog }: { value: Preferences['sort']; onChange: (v: Preferences['sort']) => void; backlog: boolean }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  // En el Backlog se ordena por la nota de IGDB (aún no hay valoración propia).
+  const sorts = SORTS.map(([k, t]) => [k, backlog && k === 'rating' ? 'Valoración de IGDB' : t] as [Preferences['sort'], string]);
+  const label = sorts.find(([k]) => k === value)?.[1] ?? sorts[0][1];
+
+  useEffect(() => {
+    if (!open) return;
+    wrap.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    const down = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', down);
+    return () => document.removeEventListener('mousedown', down);
+  }, [open]);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setOpen(false);
+      btn.current?.focus();
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = [...(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  };
+
+  return (
+    <div className="sortwrap" ref={wrap} onKeyDown={onKey}>
+      <button ref={btn} type="button" className="sel strong sortbtn" aria-haspopup="menu" aria-expanded={open} aria-label={`Ordenar por: ${label}`} onClick={() => setOpen((v) => !v)}>
+        {label}
+        <Chevron />
+      </button>
+      {open && (
+        <div className="pop menu sortmenu" role="menu" aria-label="Ordenar por">
+          <div className="menu-label">Ordenar por</div>
+          {sorts.map(([k, text]) => (
+            <button
+              key={k}
+              type="button"
+              className="row"
+              role="menuitemradio"
+              aria-checked={value === k}
+              onClick={() => {
+                onChange(k);
+                setOpen(false);
+                btn.current?.focus();
+              }}
+            >
+              <span className="grow">{text}</span>
+              {value === k && <Icon d={I.check} size={15} width={2.2} style={{ color: 'var(--accentink)' }} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

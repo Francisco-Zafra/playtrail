@@ -140,7 +140,7 @@ export function AddGameModal({ initialQuery, catalog, entries, palette, tokens, 
       await onAdd({
         gameId: sel.id,
         status,
-        rating,
+        rating: status === 'backlog' ? null : rating,
         hoursPlayed: null,
         priority: status === 'backlog' ? prio : null,
         game: sel,
@@ -413,12 +413,14 @@ export function AddGameModal({ initialQuery, catalog, entries, palette, tokens, 
                   </div>
                 </div>
               )}
-              <div className="raterow">
-                <span className="flabel" id="add-rate-l">
-                  Valoración <span className="opt-note">· opcional</span>
-                </span>
-                <Stars value={rating} onSet={(n) => setRating(rating === n ? null : n)} size={22} large labelledBy="add-rate-l" />
-              </div>
+              {status !== 'backlog' && (
+                <div className="raterow">
+                  <span className="flabel" id="add-rate-l">
+                    Valoración <span className="opt-note">· opcional</span>
+                  </span>
+                  <Stars value={rating} onSet={(n) => setRating(rating === n ? null : n)} size={22} large labelledBy="add-rate-l" />
+                </div>
+              )}
               {saveError && (
                 <p className="hint error" role="alert">
                   {saveError}

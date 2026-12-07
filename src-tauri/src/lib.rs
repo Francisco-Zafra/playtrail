@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager};
 
 const KEYRING_SERVICE: &str = "playtrail";
 /// Almacenes de datos permitidos (nombre de archivo sin extensión).
-const STORES: [&str; 2] = ["library", "settings"];
+const STORES: [&str; 3] = ["library", "settings", "discovery"];
 const MAX_READ: u64 = 20 * 1024 * 1024;
 
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {

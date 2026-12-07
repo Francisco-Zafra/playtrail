@@ -11,7 +11,7 @@ import { openPath, openUrl } from '@tauri-apps/plugin-opener';
  */
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-export type StoreName = 'library' | 'settings';
+export type StoreName = 'library' | 'settings' | 'discovery';
 
 const lsGet = (k: string) => {
   try {

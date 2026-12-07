@@ -61,6 +61,10 @@ export function normalizeGame(raw: Record<string, unknown>, fallbackId: string):
     platforms: strList(raw.platforms, LIMITS.list),
     ...(raw.timeToBeat !== undefined ? { timeToBeat: parseTimeToBeat(raw.timeToBeat) } : {}),
     ...(raw.logoUrl !== undefined ? { logoUrl: httpsUrl(raw.logoUrl) } : {}),
+    ...(raw.igdbRating !== undefined
+      ? { igdbRating: typeof raw.igdbRating === 'number' && raw.igdbRating >= 0 && raw.igdbRating <= 100 ? raw.igdbRating : null }
+      : {}),
+    ...(typeof raw.igdbRatingCount === 'number' && raw.igdbRatingCount >= 0 ? { igdbRatingCount: Math.round(raw.igdbRatingCount) } : {}),
     externalIds: ext,
     source,
     fetchedAt: typeof raw.fetchedAt === 'string' ? raw.fetchedAt.slice(0, 40) : '',

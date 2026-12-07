@@ -182,6 +182,20 @@ export class Igdb {
     return pickByTitle(rows, g);
   }
 
+  /** Notas de IGDB de varios juegos a la vez (hasta 500 por consulta). */
+  async ratings(ids: number[], signal?: AbortSignal): Promise<Map<number, Pick<CatalogGame, 'igdbRating' | 'igdbRatingCount'>>> {
+    const out = new Map<number, Pick<CatalogGame, 'igdbRating' | 'igdbRatingCount'>>();
+    const clean = [...new Set(ids.filter((n) => Number.isInteger(n) && n > 0))];
+    for (let i = 0; i < clean.length; i += 500) {
+      const chunk = clean.slice(i, i + 500);
+      const rows = await this.query('games', `fields total_rating,total_rating_count; where id = (${chunk.join(',')}); limit 500;`, signal);
+      for (const r of Array.isArray(rows) ? rows : []) if (typeof r?.id === 'number') out.set(r.id, igdbRatingOf(r));
+      // Los que IGDB no devuelve no tienen nota.
+      for (const id of chunk) if (!out.has(id)) out.set(id, { igdbRating: null });
+    }
+    return out;
+  }
+
   async timeToBeat(igdbGameId: number, signal?: AbortSignal): Promise<TimeToBeat | null> {
     return parseTimeToBeat(
       await this.query('game_time_to_beats', `fields game_id,hastily,normally,completely,count; where game_id = ${Math.trunc(igdbGameId)};`, signal),
@@ -221,12 +235,14 @@ export const GAME_FIELDS = [
   'external_games.external_game_source',
   'external_games.category',
   'game_type.type',
+  'total_rating',
+  'total_rating_count',
 ].join(',');
 
 /** Tipos que no son un juego en sí (DLC, packs, mods…): se ocultan en la búsqueda. */
 const HIDDEN_TYPES = ['dlc', 'bundle', 'mod', 'episode', 'season', 'pack', 'update'];
 
-export const igdbImage = (imageId: string, size: 'cover_big_2x' | 'screenshot_big' | '1080p') =>
+export const igdbImage = (imageId: string, size: 'cover_big_2x' | 'screenshot_med' | 'screenshot_big' | '1080p') =>
   `https://images.igdb.com/igdb/image/upload/t_${size}/${encodeURIComponent(imageId)}.jpg`;
 
 type Named = { name?: unknown };
@@ -247,6 +263,8 @@ interface IgdbGameRow {
   involved_companies?: { developer?: unknown; company?: Named }[];
   external_games?: { uid?: unknown; external_game_source?: unknown; category?: unknown }[];
   game_type?: { type?: unknown };
+  total_rating?: unknown;
+  total_rating_count?: unknown;
 }
 
 const names = (list: Named[] | undefined, max: number) => {
@@ -263,6 +281,12 @@ const imageId = (x: { image_id?: unknown } | undefined) => (typeof x?.image_id =
 export function isPlayableType(r: { game_type?: { type?: unknown } }): boolean {
   const t = typeof r.game_type?.type === 'string' ? r.game_type.type.toLowerCase() : '';
   return !HIDDEN_TYPES.some((h) => t.includes(h));
+}
+
+/** Nota de IGDB redondeada a una cifra decimal; null si no tiene. */
+export function igdbRatingOf(r: { total_rating?: unknown; total_rating_count?: unknown }): Pick<CatalogGame, 'igdbRating' | 'igdbRatingCount'> {
+  const rating = typeof r.total_rating === 'number' ? Math.round(r.total_rating * 10) / 10 : null;
+  return { igdbRating: rating, ...(typeof r.total_rating_count === 'number' ? { igdbRatingCount: r.total_rating_count } : {}) };
 }
 
 export function igdbToGame(raw: unknown, fetchedAt = new Date().toISOString()): CatalogGame | null {
@@ -289,6 +313,7 @@ export function igdbToGame(raw: unknown, fetchedAt = new Date().toISOString()): 
     // Marca de tiempo Unix en segundos.
     releaseDate: ts ? new Date(ts * 1000).toISOString().slice(0, 10) : null,
     estimatedHours: null,
+    ...igdbRatingOf(r),
     platforms: names(r.platforms, LIMITS.list),
     externalIds: {
       igdbGameId: String(r.id),

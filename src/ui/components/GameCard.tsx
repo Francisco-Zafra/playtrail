@@ -27,12 +27,28 @@ interface Props {
 /** Duración estimada (IGDB o playtime de RAWG): «≈ 22 h». */
 export const fmtDuration = (h: number) => `≈ ${h.toLocaleString('es', { maximumFractionDigits: 1 })} h`;
 
+const PRIORITY_LEVEL: Record<Priority, number> = { low: 1, medium: 2, high: 3 };
+
+/** Prioridad del Backlog en poco sitio: barras de señal (1 baja, 2 media, 3 alta). */
+function PriorityBars({ p }: { p: Priority }) {
+  const n = PRIORITY_LEVEL[p];
+  const label = 'Prioridad ' + PRIORITY_LABEL[p].toLowerCase();
+  return (
+    <span className={'prio prio-' + p} title={label} role="img" aria-label={label}>
+      {[1, 2, 3].map((i) => (
+        <i key={i} className={i <= n ? 'on' : ''} style={{ height: 3 + i * 3 }} />
+      ))}
+    </span>
+  );
+}
+
 export function GameCard({ entry: e, palette, index, menuOpen, onToggleMenu, onKey, actions }: Props) {
   const so = STATUS_META[e.status];
   const meta: string[] = [];
-  if (e.status === 'backlog' && e.priority) meta.push('Prioridad ' + PRIORITY_LABEL[e.priority].toLowerCase());
   const dur = durationHours(e.game);
   if (dur != null) meta.push(fmtDuration(dur));
+  // En el Backlog no hay valoración propia: se muestra la de IGDB.
+  if (e.status === 'backlog' && e.game.igdbRating != null) meta.push(`IGDB ${Math.round(e.game.igdbRating)}`);
 
   return (
     <div className={'card' + (menuOpen ? ' is-open' : '')} style={{ animationDelay: `${Math.min(index, 24) * 16}ms` }}>
@@ -103,7 +119,11 @@ export function GameCard({ entry: e, palette, index, menuOpen, onToggleMenu, onK
           {e.game.title}
         </span>
         <div className="cardmeta">
-          <Stars value={e.rating} onSet={(n) => actions.rate(e.gameId, n)} label={e.rating ? `Valoración: ${e.rating} de 5` : 'Sin valorar'} />
+          {/* En el Backlog no se valora: aún no se ha jugado. */}
+          {e.status !== 'backlog' && (
+            <Stars value={e.rating} onSet={(n) => actions.rate(e.gameId, n)} label={e.rating ? `Valoración: ${e.rating} de 5` : 'Sin valorar'} />
+          )}
+          {e.status === 'backlog' && e.priority && <PriorityBars p={e.priority} />}
           {meta.length > 0 && <span className="meta">{meta.join(' · ')}</span>}
         </div>
       </div>

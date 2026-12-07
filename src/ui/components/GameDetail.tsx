@@ -36,6 +36,10 @@ export function GameDetail({ entry: e, palette, services, onPatchGame, onEnrich,
   if (year) facts.push(['Lanzamiento', year]);
   if (g.developers.length) facts.push(['Desarrollo', g.developers.slice(0, 3).join(', ')]);
   if (g.genres.length) facts.push(['Géneros', g.genres.slice(0, 4).join(', ')]);
+  if (g.igdbRating != null) {
+    const n = g.igdbRatingCount;
+    facts.push(['Nota (IGDB)', `${Math.round(g.igdbRating)} / 100` + (n ? ` · ${n.toLocaleString('es-ES')} ${n === 1 ? 'voto' : 'votos'}` : '')]);
+  }
   if (g.platforms.length) facts.push(['Plataformas', g.platforms.slice(0, 6).join(', ')]);
   const t = g.timeToBeat;
   if (t) {
@@ -88,7 +92,7 @@ export function GameDetail({ entry: e, palette, services, onPatchGame, onEnrich,
               <span className="dot" aria-hidden="true" style={{ background: `var(--dot-${e.status})` }} />
               {status}
             </span>
-            <Stars value={e.rating} label={e.rating ? `Valoración: ${e.rating} de 5` : 'Sin valorar'} size={16} />
+            {e.status !== 'backlog' && <Stars value={e.rating} label={e.rating ? `Valoración: ${e.rating} de 5` : 'Sin valorar'} size={16} />}
             <div className="gd-links">
               {g.externalIds.steamAppId && (
                 <a className="gd-link steam" href={steamStoreUrl(g.externalIds.steamAppId)} target="_blank" rel="noopener noreferrer">

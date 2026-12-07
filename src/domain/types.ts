@@ -65,6 +65,12 @@ export interface CatalogGame {
   estimatedHours: number | null;
   /** Tiempos de IGDB; si existen, mandan sobre estimatedHours. null = consultado y sin datos. */
   timeToBeat?: TimeToBeat | null;
+  /**
+   * Nota de IGDB (0–100, crítica y usuarios) y número de votos. undefined = sin consultar;
+   * null = IGDB no la tiene. Sirve para el Backlog, donde aún no hay valoración propia.
+   */
+  igdbRating?: number | null;
+  igdbRatingCount?: number;
   /** Logo transparente elegido (SteamGridDB) para el mural; manda sobre el de Steam. */
   logoUrl?: string | null;
   platforms: string[];
@@ -89,7 +95,8 @@ export interface LibraryEntry {
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type PaletteId = 'sobrio' | 'calido' | 'nocturno' | 'amarillo';
-export type SortKey = 'recent' | 'title' | 'rating' | 'hours' | 'estimated';
+/** estimated = duración, de más larga a más corta; shortest = de más corta a más larga. */
+export type SortKey = 'recent' | 'title' | 'rating' | 'hours' | 'estimated' | 'shortest';
 export type RatingFilter = '' | '5' | '4' | '3' | 'none';
 
 export interface Preferences {

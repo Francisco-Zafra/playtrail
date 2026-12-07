@@ -6,5 +6,7 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   server: { port: 5173, strictPort: true },
-  build: { sourcemap: false, target: 'es2022' },
+  // hls.js (~580 kB) va en su propio trozo y solo se carga al abrir un tráiler; en una app local
+  // no retrasa el arranque, así que se sube el umbral del aviso.
+  build: { sourcemap: false, target: 'es2022', chunkSizeWarningLimit: 700 },
 });

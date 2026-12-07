@@ -45,6 +45,14 @@ export function durationHours(g: CatalogGame): number | null {
 }
 
 const desc = (a: number | null, b: number | null) => (b ?? -1) - (a ?? -1);
+/**
+ * Valoración para ordenar: la tuya; en el Backlog (aún sin jugar) la de IGDB, en la misma escala
+ * de 0 a 5. Las secciones van por estado, así que no se comparan escalas distintas entre sí.
+ */
+export const ratingKey = (e: LibraryEntry): number | null =>
+  e.status === 'backlog' ? (e.game.igdbRating != null ? e.game.igdbRating / 20 : null) : e.rating;
+/** De menor a mayor; los que no tienen dato, al final. */
+const asc = (a: number | null, b: number | null) => (a ?? Infinity) - (b ?? Infinity) || 0;
 
 export function sortEntries(list: LibraryEntry[], sort: Preferences['sort']): LibraryEntry[] {
   const out = list.slice();
@@ -53,11 +61,13 @@ export function sortEntries(list: LibraryEntry[], sort: Preferences['sort']): Li
       case 'title':
         return a.game.title.localeCompare(b.game.title, 'es');
       case 'rating':
-        return desc(a.rating, b.rating) || b.createdAt - a.createdAt;
+        return desc(ratingKey(a), ratingKey(b)) || b.createdAt - a.createdAt;
       case 'hours':
         return desc(a.hoursPlayed, b.hoursPlayed) || b.createdAt - a.createdAt;
       case 'estimated':
         return desc(durationHours(a.game), durationHours(b.game)) || b.createdAt - a.createdAt;
+      case 'shortest':
+        return asc(durationHours(a.game), durationHours(b.game)) || b.createdAt - a.createdAt;
       default:
         return b.createdAt - a.createdAt;
     }

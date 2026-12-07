@@ -35,9 +35,9 @@ describe('filtros', () => {
 });
 
 describe('ordenación', () => {
-  const a = entry({ rating: null, hoursPlayed: 10, createdAt: 3 }, { id: 'wd-A', title: 'Beta', estimatedHours: 5, externalIds: {} });
-  const b = entry({ rating: 4, hoursPlayed: null, createdAt: 2 }, { id: 'wd-B', title: 'alfa', estimatedHours: null, externalIds: {} });
-  const c = entry({ rating: 2, hoursPlayed: 50, createdAt: 1 }, { id: 'wd-C', title: 'Gamma', estimatedHours: 40, externalIds: {} });
+  const a = entry({ rating: null, hoursPlayed: 10, createdAt: 3, status: 'completed' }, { id: 'wd-A', title: 'Beta', estimatedHours: 5, externalIds: {} });
+  const b = entry({ rating: 4, hoursPlayed: null, createdAt: 2, status: 'completed' }, { id: 'wd-B', title: 'alfa', estimatedHours: null, externalIds: {} });
+  const c = entry({ rating: 2, hoursPlayed: 50, createdAt: 1, status: 'completed' }, { id: 'wd-C', title: 'Gamma', estimatedHours: 40, externalIds: {} });
   const ids = (l: typeof a[]) => l.map((x) => x.gameId);
 
   it('por fecha de incorporación', () => expect(ids(sortEntries([c, a, b], 'recent'))).toEqual(['wd-A', 'wd-B', 'wd-C']));
@@ -87,5 +87,41 @@ describe('titleKey', () => {
   it('no confunde títulos distintos', () => {
     expect(titleKey('High on Life')).not.toBe(titleKey('High On Life 2'));
     expect(titleKey('Moonlighter')).not.toBe(titleKey('Moonlighter 2: The Endless Vault'));
+  });
+});
+
+describe('orden por duración', () => {
+  it('más cortos primero, y sin dato al final en ambos sentidos', async () => {
+    const { sortEntries } = await import('../../src/domain/library');
+    const { entry } = await import('./fixtures');
+    const t = (h: number | null) => ({ hastily: null, normally: h, completely: null, count: 1, fetchedAt: '' });
+    const list = [entry({ gameId: 'a' }, { id: 'a', timeToBeat: t(30) }), entry({ gameId: 'b' }, { id: 'b', timeToBeat: t(null), estimatedHours: null }), entry({ gameId: 'c' }, { id: 'c', timeToBeat: t(5) })];
+    expect(sortEntries(list, 'shortest').map((e) => e.gameId)).toEqual(['c', 'a', 'b']);
+    expect(sortEntries(list, 'estimated').map((e) => e.gameId)).toEqual(['a', 'c', 'b']);
+  });
+});
+
+describe('valoración en el Backlog', () => {
+  it('se ordena por la nota de IGDB; los demás estados, por la tuya', async () => {
+    const { sortEntries } = await import('../../src/domain/library');
+    const { entry } = await import('./fixtures');
+    const backlog = [
+      entry({ gameId: 'a', status: 'backlog' }, { id: 'a', igdbRating: 71 }),
+      entry({ gameId: 'b', status: 'backlog' }, { id: 'b', igdbRating: null }),
+      entry({ gameId: 'c', status: 'backlog' }, { id: 'c', igdbRating: 92.4 }),
+    ];
+    expect(sortEntries(backlog, 'rating').map((e) => e.gameId)).toEqual(['c', 'a', 'b']);
+    const done = [entry({ gameId: 'x', status: 'completed', rating: 3 }, { id: 'x', igdbRating: 99 }), entry({ gameId: 'y', status: 'completed', rating: 5 }, { id: 'y', igdbRating: 10 })];
+    expect(sortEntries(done, 'rating').map((e) => e.gameId)).toEqual(['y', 'x']);
+  });
+
+  it('la nota de IGDB se guarda y se lee', async () => {
+    const { normalizeGame } = await import('../../src/domain/catalogGame');
+    const { igdbToGame } = await import('../../src/catalog/igdb');
+    const g = igdbToGame({ id: 7, name: 'X', total_rating: 83.456, total_rating_count: 120 })!;
+    expect(g).toMatchObject({ igdbRating: 83.5, igdbRatingCount: 120 });
+    expect(normalizeGame(JSON.parse(JSON.stringify(g)), 'x')).toMatchObject({ igdbRating: 83.5, igdbRatingCount: 120 });
+    expect(normalizeGame({ title: 'Y', igdbRating: 'raro' }, 'y').igdbRating).toBeNull();
+    expect('igdbRating' in normalizeGame({ title: 'Z' }, 'z')).toBe(false);
   });
 });
