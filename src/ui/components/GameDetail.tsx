@@ -4,6 +4,7 @@ import { rawgGameUrl, steamStoreUrl } from '../../catalog/links';
 import { SgdbError, type SgdbGame, type SgdbImage, type SgdbKind } from '../../catalog/steamgriddb';
 import { steamCoverUrl } from '../../catalog/wikidata';
 import { durationHours, releaseYear } from '../../domain/library';
+import { isUpcoming, releaseLabel } from '../../domain/releases';
 import type { CatalogGame, LibraryEntry } from '../../domain/types';
 import { PRIORITY_LABEL, STATUS_META } from '../../domain/types';
 import type { Services } from '../../state/services';
@@ -32,7 +33,7 @@ export function GameDetail({ entry: e, palette, services, onPatchGame, onEnrich,
   useEffect(() => closeRef.current?.focus(), []);
 
   const facts: [string, string][] = [];
-  const year = releaseYear(g);
+  const year = isUpcoming(e) ? releaseLabel(g.releaseDate) : releaseYear(g);
   if (year) facts.push(['Lanzamiento', year]);
   if (g.developers.length) facts.push(['Desarrollo', g.developers.slice(0, 3).join(', ')]);
   if (g.genres.length) facts.push(['Géneros', g.genres.slice(0, 4).join(', ')]);

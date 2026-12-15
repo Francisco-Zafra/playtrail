@@ -30,6 +30,7 @@ export function parseEntry(raw: unknown, now = Date.now()): LibraryEntry | null 
     rating: isRating(d.rating) ? d.rating : null,
     hoursPlayed: typeof d.hoursPlayed === 'number' && Number.isFinite(d.hoursPlayed) ? d.hoursPlayed : null,
     priority: isPriority(d.priority) ? d.priority : null,
+    ...(d.forTwo === true ? { forTwo: true } : {}),
     createdAt,
     updatedAt: time(d.updatedAt, createdAt),
     game: normalizeGame(game, d.gameId),

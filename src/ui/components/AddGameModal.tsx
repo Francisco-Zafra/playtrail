@@ -34,6 +34,7 @@ export function AddGameModal({ initialQuery, catalog, entries, palette, tokens, 
   const [sel, setSel] = useState<CatalogGame | null>(null);
   const [status, setStatus] = useState<Status>('backlog');
   const [prio, setPrio] = useState<Priority | null>('medium');
+  const [forTwo, setForTwo] = useState(false);
   const [rating, setRating] = useState<Rating | null>(null);
   const [manual, setManual] = useState<{ title: string; year: string; genres: string; est: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -100,6 +101,7 @@ export function AddGameModal({ initialQuery, catalog, entries, palette, tokens, 
     } else setEnriching(false);
     setStatus('backlog');
     setPrio('medium');
+    setForTwo(false);
     setRating(null);
     setSaveError(null);
   };
@@ -143,6 +145,7 @@ export function AddGameModal({ initialQuery, catalog, entries, palette, tokens, 
         rating: status === 'backlog' ? null : rating,
         hoursPlayed: null,
         priority: status === 'backlog' ? prio : null,
+        ...(status === 'backlog' && forTwo ? { forTwo } : {}),
         game: sel,
       });
       onClose();
@@ -394,9 +397,15 @@ export function AddGameModal({ initialQuery, catalog, entries, palette, tokens, 
               </div>
               {status === 'backlog' && (
                 <div className="stack">
-                  <span className="flabel" id="add-prio-l">
-                    Prioridad <span className="opt-note">· ¿cuándo quieres jugarlo?</span>
-                  </span>
+                  <div className="priohead">
+                    <span className="flabel" id="add-prio-l">
+                      Prioridad <span className="opt-note">· ¿cuándo quieres jugarlo?</span>
+                    </span>
+                    <button type="button" className={'twotoggle' + (forTwo ? ' on' : '')} aria-pressed={forTwo} title="Para jugarlo entre dos: irá aparte en el Backlog" onClick={() => setForTwo(!forTwo)}>
+                      <Icon d={forTwo ? I.check : I.two} size={14} width={1.9} />
+                      Para dos
+                    </button>
+                  </div>
                   <div role="radiogroup" aria-labelledby="add-prio-l" className="opts3">
                     {(
                       [

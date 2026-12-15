@@ -1,14 +1,17 @@
 import type * as React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { countByStatus, genresOf, matchesFilters, sortEntries } from '../../domain/library';
-import type { LibraryEntry, Preferences, Rating, Status } from '../../domain/types';
+import type { LibraryEntry, Preferences, Status } from '../../domain/types';
 import { STATUSES, STATUS_META } from '../../domain/types';
 import type { Palette, Tokens } from '../theme';
+import { useCardKeys } from '../cardKeys';
 import { GameCard, type CardActions } from '../components/GameCard';
 import { Chevron, I, Icon } from '../components/primitives';
 
 interface Props {
+  /** Sin los juegos que aún no han salido (están en `upcoming`). */
   entries: LibraryEntry[];
+  upcoming: LibraryEntry[];
   loading: boolean;
   error: string | null;
   prefs: Preferences;
@@ -23,11 +26,10 @@ interface Props {
   openAdd(q?: string): void;
 }
 
-const KEY_STATUS: Record<string, Status> = { j: 'playing', p: 'backlog', c: 'completed', a: 'abandoned' };
-
 export function LibraryView(props: Props) {
-  const { entries, loading, error, prefs, setPrefs, query, setQuery, palette, tokens, actions, menuFor, setMenuFor, openAdd } = props;
+  const { entries, upcoming, loading, error, prefs, setPrefs, query, setQuery, palette, tokens, actions, menuFor, setMenuFor, openAdd } = props;
   const rootRef = useRef<HTMLElement>(null);
+  const onCardKey = useCardKeys(rootRef, actions);
 
   const filters = { query, genre: prefs.genre, priority: prefs.priority, rating: prefs.rating };
   const base = useMemo(() => entries.filter((e) => matchesFilters(e, filters)), [entries, query, prefs.genre, prefs.priority, prefs.rating]);
@@ -43,65 +45,32 @@ export function LibraryView(props: Props) {
     if (!loading && prefs.genre && !genres.includes(prefs.genre)) setPrefs({ genre: '' });
   }, [loading, prefs.genre, genres, setPrefs]);
 
+  // El Backlog se reparte en dos secciones: los normales y, debajo, los marcados «Para dos».
   const sectionsStatuses: Status[] = prefs.status === 'all' ? [...STATUSES] : [prefs.status];
   const sections = sectionsStatuses
-    .map((s) => ({ s, games: list.filter((e) => e.status === s), open: prefs.status !== 'all' || !prefs.collapsed[s] }))
-    .filter((x) => x.games.length > 0);
+    .flatMap((s) => {
+      const games = list.filter((e) => e.status === s);
+      const one = { key: s as Status | 'forTwo', s, label: STATUS_META[s].many, games };
+      if (s !== 'backlog') return [one];
+      return [
+        { ...one, games: games.filter((e) => !e.forTwo) },
+        { key: 'forTwo' as const, s, label: 'Para dos', games: games.filter((e) => e.forTwo) },
+      ];
+    })
+    .filter((x) => x.games.length > 0)
+    .map((x) => {
+      const head = prefs.status === 'all' || x.key === 'forTwo';
+      return { ...x, head, open: !head || !prefs.collapsed[x.key] };
+    });
 
   const anyFilter = !!(query.trim() || prefs.genre || prefs.priority || prefs.rating);
-  const libEmpty = !loading && entries.length === 0;
+  const libEmpty = !loading && entries.length === 0 && upcoming.length === 0;
+  // Al buscar por título, avisa de los que están en Lanzamientos para no darlos por no añadidos.
+  const upcomingHits = query.trim() ? upcoming.filter((e) => matchesFilters(e, { query, genre: '', priority: '', rating: '' })) : [];
   const emptyFiltered = !libEmpty && !loading && list.length === 0;
   const clearFilters = () => {
     setQuery('');
     setPrefs({ genre: '', priority: '', rating: '' });
-  };
-
-  const moveFocus = (el: HTMLElement, k: string) => {
-    const all = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-cover]') ?? []);
-    const i = all.indexOf(el);
-    if (i < 0) return;
-    if (k === 'arrowright' || k === 'arrowleft') return all[i + (k === 'arrowright' ? 1 : -1)]?.focus();
-    const r = el.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const down = k === 'arrowdown';
-    let best: HTMLElement | null = null;
-    let bestTop: number | null = null;
-    let bestDx = Infinity;
-    for (const x of all) {
-      const q = x.getBoundingClientRect();
-      const dx = Math.abs(q.left + q.width / 2 - cx);
-      if (down ? q.top <= r.top + 4 : q.top >= r.top - 4) continue;
-      if (bestTop === null || (down ? q.top < bestTop - 4 : q.top > bestTop + 4)) {
-        bestTop = q.top;
-        best = x;
-        bestDx = dx;
-      } else if (Math.abs(q.top - bestTop) <= 4 && dx < bestDx) {
-        best = x;
-        bestDx = dx;
-      }
-    }
-    best?.focus();
-  };
-
-  const onCardKey = (e: React.KeyboardEvent<HTMLButtonElement>, gameId: string) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key.toLowerCase();
-    if (KEY_STATUS[k]) {
-      e.preventDefault();
-      return actions.setStatus(gameId, KEY_STATUS[k]);
-    }
-    if (/^[0-5]$/.test(k)) {
-      e.preventDefault();
-      return actions.rate(gameId, (Number(k) || null) as Rating | null, true);
-    }
-    if (k === 'delete' || k === 'backspace') {
-      e.preventDefault();
-      return actions.remove(gameId);
-    }
-    if (k.startsWith('arrow')) {
-      e.preventDefault();
-      moveFocus(e.currentTarget, k);
-    }
   };
 
   let emptyTitle = '';
@@ -109,7 +78,9 @@ export function LibraryView(props: Props) {
   if (anyFilter) {
     const q = query.trim();
     emptyTitle = q ? `Nada en tu biblioteca coincide con «${q}»` : 'Ningún juego coincide con estos filtros';
-    emptyText = q
+    emptyText = upcomingHits.length
+      ? 'Aún no ha salido, así que está en Lanzamientos.'
+      : q
       ? 'Puede que aún no lo hayas añadido. Puedes buscarlo en el catálogo y registrarlo ahora.'
       : 'Prueba a quitar algún filtro' + (prefs.status !== 'all' ? ' o cambia a Todos.' : '.');
   } else if (prefs.status !== 'all') {
@@ -120,6 +91,9 @@ export function LibraryView(props: Props) {
       completed: 'Los juegos que termines aparecerán aquí.',
       abandoned: 'Nada abandonado por ahora.',
     }[prefs.status];
+  } else {
+    emptyTitle = 'Aún no hay juegos que hayan salido';
+    emptyText = 'Los que has añadido están en Lanzamientos hasta que salgan.';
   }
 
   const total = entries.length;
@@ -207,6 +181,12 @@ export function LibraryView(props: Props) {
         </div>
       )}
 
+      {upcomingHits.length > 0 && (
+        <p className="prose">
+          En <a href="#/lanzamientos">Lanzamientos</a>: {upcomingHits.map((e) => e.game.title).join(', ')}
+        </p>
+      )}
+
       {loading && (
         <div className="grid" aria-busy="true" aria-label="Cargando biblioteca">
           {Array.from({ length: 7 }, (_, i) => (
@@ -217,22 +197,22 @@ export function LibraryView(props: Props) {
 
       {list.length > 0 && (
         <div className="sections">
-          {sections.map(({ s, games, open }) => (
-            <section key={s} className="section" aria-label={STATUS_META[s].many}>
-              {prefs.status === 'all' && (
+          {sections.map(({ key, s, label, games, head, open }) => (
+            <section key={key} className="section" aria-label={label}>
+              {head && (
                 <h2>
                   <button
                     type="button"
                     className="sechead"
                     aria-expanded={open}
                     onClick={() => {
-                      setPrefs({ collapsed: { ...prefs.collapsed, [s]: !prefs.collapsed[s] } });
+                      setPrefs({ collapsed: { ...prefs.collapsed, [key]: !prefs.collapsed[key] } });
                       setMenuFor(null);
                     }}
                   >
                     <Icon d={I.chevron} size={14} width={2.2} className="chev" style={{ transform: `rotate(${open ? 0 : -90}deg)` }} />
                     <span className="dot" aria-hidden="true" style={{ background: tokens.dots[s] }} />
-                    <span>{STATUS_META[s].many}</span>
+                    <span>{label}</span>
                     <span className="n">{games.length}</span>
                   </button>
                   <span className="rule" aria-hidden="true" />
@@ -269,7 +249,7 @@ export function LibraryView(props: Props) {
                 Limpiar filtros
               </button>
             )}
-            {query.trim() && (
+            {query.trim() && !upcomingHits.length && (
               <button type="button" className="ghost" onClick={() => openAdd(query.trim())}>
                 Añadir «{query.trim()}» a la biblioteca
               </button>

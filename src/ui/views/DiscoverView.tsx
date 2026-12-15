@@ -16,6 +16,7 @@ import {
   type Reason,
   type Recommendation,
 } from '../../domain/recommend';
+import { placeName } from '../../domain/releases';
 import { positivePct, steamLabel } from '../../domain/steam';
 import type { LibraryEntry, Rating, Status } from '../../domain/types';
 import { STATUS_META } from '../../domain/types';
@@ -23,6 +24,7 @@ import { useDiscovery } from '../../state/discovery';
 import type { Services } from '../../state/services';
 import { fmtDuration } from '../components/GameCard';
 import { MediaGallery } from '../components/MediaGallery';
+import { SteamStoreView } from './SteamStoreView';
 import { CoverArt, coverBg, I, Icon, Stars } from '../components/primitives';
 import type { Palette } from '../theme';
 
@@ -42,7 +44,7 @@ interface Props {
   showToast: (text: string, onUndo: () => void) => void;
 }
 
-type Tab = 'nuevos' | 'ahora';
+type Tab = 'nuevos' | 'ahora' | 'tienda';
 
 function ReasonText({ r }: { r: Reason }) {
   return (
@@ -99,6 +101,8 @@ export function DiscoverView({ store, entries, libraryReady, palette, services, 
     });
   }, [d.pool, entries, dismissedGames, d.filters, d.history]);
   const backlog = useMemo(() => rankBacklog(entries), [entries]);
+  const solo = backlog.filter((p) => !p.entry.forTwo);
+  const duo = backlog.filter((p) => p.entry.forTwo);
   const hasSeeds = useMemo(() => seedEntries(entries).length > 0, [entries]);
 
   // La recomendación visible queda fijada: la cola se reordena al llegar reseñas de Steam o
@@ -171,7 +175,7 @@ export function DiscoverView({ store, entries, libraryReady, palette, services, 
       try {
         await onAdd(
           { gameId: g.id, status, rating: played?.rating ?? null, hoursPlayed: null, priority: null, game: g },
-          action === 'saved' ? `${g.title} guardado en Backlog` : `${g.title} añadido a ${STATUS_META[status].many}`,
+          action === 'saved' ? `${g.title} guardado en ${placeName(status, g)}` : `${g.title} añadido a ${placeName(status, g)}`,
         );
       } catch {
         return;
@@ -244,6 +248,9 @@ export function DiscoverView({ store, entries, libraryReady, palette, services, 
           </button>
           <button type="button" role="tab" aria-selected={tab === 'ahora'} className={'tab' + (tab === 'ahora' ? ' on' : '')} onClick={() => setTab('ahora')}>
             Qué juego ahora <span className="n">{backlog.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'tienda'} className={'tab' + (tab === 'tienda' ? ' on' : '')} onClick={() => setTab('tienda')}>
+            Tienda de Steam
           </button>
         </div>
         <span className="spacer" />
@@ -378,12 +385,19 @@ export function DiscoverView({ store, entries, libraryReady, palette, services, 
       {tab === 'ahora' && (
         <div className="dscroll">
           {backlog.length ? (
-            <NextList picks={backlog} palette={palette} onStart={onStart} onOpen={onOpen} />
+            <div className="sections">
+              {solo.length > 0 && (
+                <NextList picks={solo} intro="Tu backlog, ordenado por lo que suele gustarte y por la prioridad que le diste." palette={palette} onStart={onStart} onOpen={onOpen} />
+              )}
+              {duo.length > 0 && <NextList picks={duo} title="Si sois dos" palette={palette} onStart={onStart} onOpen={onOpen} />}
+            </div>
           ) : (
             <Empty t="El backlog está vacío" d="Guarda juegos desde «Nuevos para ti» o añádelos a la biblioteca como Backlog." />
           )}
         </div>
       )}
+
+      {tab === 'tienda' && <SteamStoreView entries={entries} igdb={igdb} onAdd={onAdd} />}
 
       {showHistory && (
         <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && setShowHistory(false)}>
@@ -670,11 +684,15 @@ function RecView({
 
 function NextList({
   picks,
+  title,
+  intro,
   palette,
   onStart,
   onOpen,
 }: {
   picks: ReturnType<typeof rankBacklog>;
+  title?: string;
+  intro?: string;
   palette: Palette;
   onStart: (id: string) => void;
   onOpen: (id: string) => void;
@@ -683,7 +701,8 @@ function NextList({
   const shown = all ? picks : picks.slice(0, 6);
   return (
     <div className="section">
-      <p className="prose">Tu backlog, ordenado por lo que suele gustarte y por la prioridad que le diste.</p>
+      {title && <h2>{title}</h2>}
+      {intro && <p className="prose">{intro}</p>}
       <ol className="nextlist">
         {shown.map(({ entry: e, reasons }, i) => (
           <li key={e.gameId} className={'next' + (i === 0 ? ' first' : '')}>

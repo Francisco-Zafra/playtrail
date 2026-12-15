@@ -1,4 +1,5 @@
 import { durationHours, findDuplicate } from './library';
+import { isUpcoming } from './releases';
 import { positivePct, steamLabel, type SteamReviews } from './steam';
 import type { CatalogGame, LibraryEntry, Priority } from './types';
 
@@ -352,14 +353,14 @@ function closestLiked(g: CatalogGame, liked: LibraryEntry[]): LibraryEntry | nul
 
 /**
  * Ordena el backlog para elegir el siguiente juego: gustos (perfil sin el propio backlog) más
- * la prioridad que le diste. Los juegos cortos reciben un pequeño empujón.
+ * la prioridad que le diste. Los que aún no han salido no cuentan. Los juegos cortos reciben un pequeño empujón.
  */
 export function rankBacklog(entries: LibraryEntry[]): BacklogPick[] {
   const played = entries.filter((e) => e.status !== 'backlog');
   const p = buildProfile(played.map((e) => ({ game: e.game, signal: entrySignal(e) })));
   const liked = played.filter((e) => entrySignal(e) >= 1);
   return entries
-    .filter((e) => e.status === 'backlog')
+    .filter((e) => e.status === 'backlog' && !isUpcoming(e))
     .map((entry) => {
       const h = durationHours(entry.game);
       const short = h != null && h <= 12;

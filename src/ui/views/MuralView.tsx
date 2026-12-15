@@ -15,9 +15,10 @@ import {
   type Weight,
 } from '../../domain/mural';
 import { durationHours } from '../../domain/library';
+import { isUpcoming } from '../../domain/releases';
 import type { LibraryEntry, Status } from '../../domain/types';
 import { generatedCover, type Palette } from '../theme';
-import { Chevron } from '../components/primitives';
+import { Chevron, Logo, LOGO_FLAG, LOGO_LAYERS } from '../components/primitives';
 import { fmtDuration } from '../components/GameCard';
 import { httpFetch, isTauri, saveFile } from '../../platform';
 import type { CatalogGame } from '../../domain/types';
@@ -213,7 +214,33 @@ function PieceView({ item, p, index, palette, onOpen }: { item: Item; p: Placed;
 
 /* ---------- Exportación a PNG ---------- */
 
-const BRAND_PATH = 'M5 2h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM16 5v11a2 2 0 0 1-2 2H7';
+/** Capas del logo (máscaras PNG locales) para dibujarlo en el canvas del póster. */
+interface BrandMasks { shape: HTMLImageElement; flag: HTMLImageElement; outline: HTMLImageElement }
+let brandMasks: Promise<BrandMasks | null> | null = null;
+function loadBrandMasks(): Promise<BrandMasks | null> {
+  brandMasks ??= Promise.all([LOGO_LAYERS.shape, LOGO_LAYERS.flag, LOGO_LAYERS.outline].map((src) => loadPlain(src, false))).then(
+    ([shape, flag, outline]) => (shape && flag && outline ? { shape, flag, outline } : null),
+  );
+  return brandMasks;
+}
+
+/** Dibuja el logo de Playtrail (P en `ink`, bandera morada, contorno en `bg`) en un cuadrado de lado `size`. */
+function drawBrand(ctx: CanvasRenderingContext2D, m: BrandMasks, x: number, y: number, size: number, ink: string, bg: string) {
+  const px = Math.ceil(size * 4);
+  for (const [img, color] of [[m.shape, ink], [m.flag, LOGO_FLAG], [m.outline, bg]] as const) {
+    const layer = document.createElement('canvas');
+    layer.width = layer.height = px;
+    const l = layer.getContext('2d')!;
+    // Igual que mask-size: contain, centrado.
+    const k = Math.min(px / img.naturalWidth, px / img.naturalHeight);
+    const w = img.naturalWidth * k, h = img.naturalHeight * k;
+    l.drawImage(img, (px - w) / 2, (px - h) / 2, w, h);
+    l.globalCompositeOperation = 'source-in';
+    l.fillStyle = color;
+    l.fillRect(0, 0, px, px);
+    ctx.drawImage(layer, x, y, size, size);
+  }
+}
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, max: number): string[] {
   const lines: string[] = [];
@@ -241,7 +268,7 @@ function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: numbe
   }
 }
 
-function renderPoster(items: Item[], placed: Placed[], format: Format, title: string, count: string, legend: string, palette: Palette): HTMLCanvasElement {
+function renderPoster(items: Item[], placed: Placed[], format: Format, title: string, count: string, legend: string, palette: Palette, brand: BrandMasks | null): HTMLCanvasElement {
   const bg = POSTER_BG;
   const P = posterInk(bg);
   const F = FORMATS[format];
@@ -269,14 +296,7 @@ function renderPoster(items: Item[], placed: Placed[], format: Format, title: st
   ctx.textAlign = 'right';
   const brandW = ctx.measureText('Playtrail').width;
   ctx.fillText('Playtrail', F.w - 40, F.h - 24);
-  ctx.save();
-  ctx.translate(F.w - 40 - brandW - 7 - 14, F.h - 24 - 11.5);
-  ctx.scale(14 / 20, 14 / 20);
-  ctx.strokeStyle = `rgba(${P.ink},.75)`;
-  ctx.lineWidth = 1.8;
-  ctx.lineCap = 'round';
-  ctx.stroke(new Path2D(BRAND_PATH));
-  ctx.restore();
+  if (brand) drawBrand(ctx, brand, F.w - 40 - brandW - 7 - 14, F.h - 24 - 11.5, 14, `rgba(${P.ink},.75)`, bg);
 
   items.forEach((it, i) => {
     const p = placed[i];
@@ -345,7 +365,7 @@ export function MuralView({ entries, palette, services, onOpen, onEnrich }: Mura
   const ink = posterInk(bg);
   const stageRef = useRef<HTMLDivElement>(null);
 
-  const list = useMemo(() => entries.filter((e) => filter === 'all' || e.status === filter), [entries, filter]);
+  const list = useMemo(() => entries.filter((e) => filter === 'all' || (e.status === filter && !isUpcoming(e))), [entries, filter]);
 
   // Carga de imágenes (se recuerdan entre filtros). Cada imagen se guarda en cuanto llega y no se
   // cancela si cambia la biblioteca entretanto (p. ej. al guardar notas o logos juego a juego):
@@ -452,7 +472,7 @@ export function MuralView({ entries, palette, services, onOpen, onEnrich }: Mura
     setBusy(true);
     try {
       await document.fonts?.ready;
-      const canvas = renderPoster(items, placed, format, POSTER_TITLE[filter], String(n), LEGEND[sizeBy], palette);
+      const canvas = renderPoster(items, placed, format, POSTER_TITLE[filter], String(n), LEGEND[sizeBy], palette, await loadBrandMasks());
       const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
       if (!blob) throw new Error('canvas');
       const name = `playtrail-mural-${filter}-${F.label.replace(':', 'x')}.png`;
@@ -556,10 +576,7 @@ export function MuralView({ entries, palette, services, onOpen, onEnrich }: Mura
           <div className="mu-pfoot">
             <span>{LEGEND[sizeBy]}</span>
             <span className="mu-brand">
-              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <rect x="3" y="2" width="10" height="14" rx="2" stroke="currentColor" strokeWidth="1.8" />
-                <path d="M16 5v11a2 2 0 0 1-2 2H7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
+              <Logo size={14} outline={POSTER_BG} />
               Playtrail
             </span>
           </div>

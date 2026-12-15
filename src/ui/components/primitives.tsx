@@ -27,6 +27,7 @@ export const I = {
   system: 'M4 5h16v11H4zM9 20h6M12 16v4',
   light: 'M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4',
   info: 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM12 11v5.5M12 7.6v.4',
+  two: 'M9 5.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.8a2.8 2.8 0 0 1 0 5.4M17.3 14.2a5.3 5.3 0 0 1 3.2 4.8',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   dark: 'M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z',
 };
@@ -36,7 +37,11 @@ export const I = {
  * conserva su morado y su contorno va en el color del fondo para separarla de la P. Las capas son
  * máscaras sacadas de src-tauri/icons/logo-transparent.png.
  */
-export function Logo({ size = 26 }: { size?: number }) {
+export const LOGO_FLAG = '#C6A3F0';
+export const LOGO_LAYERS = { shape: logoShape, flag: logoFlag, outline: logoOutline };
+
+/** `outline`: color del contorno de la bandera (por defecto el fondo de la app). */
+export function Logo({ size = 26, outline = 'var(--bg)' }: { size?: number; outline?: string }) {
   const layer = (src: string, background: string): React.CSSProperties => ({
     background,
     maskImage: `url(${src})`,
@@ -45,8 +50,8 @@ export function Logo({ size = 26 }: { size?: number }) {
   return (
     <span className="brandmark" aria-hidden="true" style={{ width: size, height: size }}>
       <span style={layer(logoShape, 'currentColor')} />
-      <span style={layer(logoFlag, '#C6A3F0')} />
-      <span style={layer(logoOutline, 'var(--bg)')} />
+      <span style={layer(logoFlag, LOGO_FLAG)} />
+      <span style={layer(logoOutline, outline)} />
     </span>
   );
 }

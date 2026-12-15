@@ -54,6 +54,7 @@ export function Header({ route, query, setQuery, theme, setTheme, palette, setPa
       </a>
       <nav aria-label="Principal" className="navs">
         {nav('biblioteca', 'Biblioteca')}
+        {nav('lanzamientos', 'Lanzamientos')}
         {nav('descubrir', 'Descubrir')}
         {nav('estadisticas', 'Estadísticas')}
         {nav('mural', 'Mural')}

@@ -1,13 +1,15 @@
 import { countByStatus, durationHours } from '../../domain/library';
+import { isUpcoming } from '../../domain/releases';
 import type { LibraryEntry } from '../../domain/types';
 import { STATUSES, STATUS_META } from '../../domain/types';
 import type { Tokens } from '../theme';
 
 /** Estadísticas sencillas: recuentos por estado, duración del Backlog y géneros. */
 export function StatsView({ entries, tokens }: { entries: LibraryEntry[]; tokens: Tokens }) {
-  const counts = countByStatus(entries);
+  const upcoming = entries.filter((e) => isUpcoming(e));
+  const counts = countByStatus(entries.filter((e) => !isUpcoming(e)));
   // Tiempo estimado (IGDB o playtime de RAWG) de lo que queda en el Backlog.
-  const pending = entries.filter((e) => e.status === 'backlog' && durationHours(e.game) != null);
+  const pending = entries.filter((e) => e.status === 'backlog' && !isUpcoming(e) && durationHours(e.game) != null);
   const hours = pending.reduce((s, e) => s + (durationHours(e.game) ?? 0), 0);
   const rated = entries.filter((e) => e.rating != null);
 
@@ -33,6 +35,10 @@ export function StatsView({ entries, tokens }: { entries: LibraryEntry[]; tokens
             </span>
           </div>
         ))}
+        <div className="stat">
+          <span className="v">{upcoming.length}</span>
+          <span className="l">Lanzamientos pendientes</span>
+        </div>
         <div className="stat">
           <span className="v">≈ {fmt(hours)} h</span>
           <span className="l">

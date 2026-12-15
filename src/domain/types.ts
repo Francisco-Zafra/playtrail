@@ -88,6 +88,8 @@ export interface LibraryEntry {
   /** Horas efectivamente jugadas. null = sin registrar. */
   hoursPlayed: number | null;
   priority: Priority | null;
+  /** Marcado por el usuario: es para jugarlo entre dos. En el Backlog va en su propia sección. */
+  forTwo?: boolean;
   createdAt: number;
   updatedAt: number;
   game: CatalogGame;
@@ -107,7 +109,8 @@ export interface Preferences {
   genre: string;
   priority: Priority | '';
   rating: RatingFilter;
-  collapsed: Partial<Record<Status, boolean>>;
+  /** Secciones plegadas de la biblioteca; `forTwo` es la parte «Para dos» del Backlog. */
+  collapsed: Partial<Record<Status | 'forTwo', boolean>>;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {

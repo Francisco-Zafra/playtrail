@@ -60,6 +60,18 @@
         },
         {
           "url": "https://store.steampowered.com/api/appdetails*"
+        },
+        {
+          "url": "https://store.steampowered.com/api/featured*"
+        },
+        {
+          "url": "https://api.steampowered.com/IStoreQueryService/*"
+        },
+        {
+          "url": "https://api.steampowered.com/IStoreBrowseService/*"
+        },
+        {
+          "url": "https://api.steampowered.com/IStoreService/*"
         }
       ]
     }

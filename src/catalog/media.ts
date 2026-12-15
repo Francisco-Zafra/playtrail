@@ -132,6 +132,21 @@ async function igdbMedia(igdb: IgdbQuery, id: string, signal?: AbortSignal): Pro
 /** Caché en memoria por juego (las URL de Steam llevan marcas que cambian; no se guardan en disco). */
 const cache = new Map<string, Promise<GameMedia>>();
 
+/** Tráileres y capturas de un juego de la tienda de Steam que aún no está en la biblioteca. */
+export function loadSteamMedia(appId: string): Promise<GameMedia> {
+  const key = `steam-${appId}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const p = steamDetails(appId).then(
+    (r): GameMedia => ({ items: r.items, source: r.items.length ? 'steam' : null, ...(r.info ? { steam: r.info } : {}) }),
+    (): GameMedia => ({ items: [], source: null }),
+  );
+  cache.set(key, p);
+  p.then((m) => !m.items.length && cache.delete(key));
+  if (cache.size > 60) cache.delete(cache.keys().next().value!);
+  return p;
+}
+
 export function loadGameMedia(game: CatalogGame, igdb: IgdbQuery | null): Promise<GameMedia> {
   const hit = cache.get(game.id);
   if (hit) return hit;

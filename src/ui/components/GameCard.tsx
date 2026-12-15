@@ -10,6 +10,7 @@ export interface CardActions {
   setStatus(gameId: string, s: Status): void;
   rate(gameId: string, n: Rating | null, exact?: boolean): void;
   setPriority(gameId: string, p: Priority): void;
+  toggleForTwo(gameId: string): void;
   remove(gameId: string): void;
   openDetail(gameId: string): void;
 }
@@ -22,6 +23,8 @@ interface Props {
   onToggleMenu(gameId: string): void;
   onKey(e: React.KeyboardEvent<HTMLButtonElement>, gameId: string): void;
   actions: CardActions;
+  /** Sustituye a la duración y la nota (p. ej. la fecha en Lanzamientos). */
+  note?: string;
 }
 
 /** Duración estimada (IGDB o playtime de RAWG): «≈ 22 h». */
@@ -42,7 +45,7 @@ function PriorityBars({ p }: { p: Priority }) {
   );
 }
 
-export function GameCard({ entry: e, palette, index, menuOpen, onToggleMenu, onKey, actions }: Props) {
+export function GameCard({ entry: e, palette, index, menuOpen, onToggleMenu, onKey, actions, note }: Props) {
   const so = STATUS_META[e.status];
   const meta: string[] = [];
   const dur = durationHours(e.game);
@@ -124,7 +127,12 @@ export function GameCard({ entry: e, palette, index, menuOpen, onToggleMenu, onK
             <Stars value={e.rating} onSet={(n) => actions.rate(e.gameId, n)} label={e.rating ? `Valoración: ${e.rating} de 5` : 'Sin valorar'} />
           )}
           {e.status === 'backlog' && e.priority && <PriorityBars p={e.priority} />}
-          {meta.length > 0 && <span className="meta">{meta.join(' · ')}</span>}
+          {note && e.forTwo && (
+            <span className="fortwo" role="img" aria-label="Para dos" title="Para dos">
+              <Icon d={I.two} size={14} width={1.9} />
+            </span>
+          )}
+          {(note || meta.length > 0) && <span className="meta">{note ?? meta.join(' · ')}</span>}
         </div>
       </div>
     </div>
@@ -158,6 +166,11 @@ function EditPopover({ entry: e, actions }: { entry: LibraryEntry; actions: Card
               </button>
             ))}
           </div>
+          <button type="button" className="row" onClick={() => actions.toggleForTwo(e.gameId)} aria-pressed={!!e.forTwo}>
+            <Icon d={I.two} size={15} width={1.9} style={{ color: 'var(--muted)' }} />
+            <span className="grow">Para dos</span>
+            {e.forTwo && <Icon d={I.check} size={15} width={2.2} style={{ color: 'var(--accentink)' }} />}
+          </button>
         </>
       )}
       <div className="hoursrow">

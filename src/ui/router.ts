@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
  * Enrutado por hash (#/biblioteca): GitHub Pages solo sirve archivos estáticos, y con el hash
  * las recargas en rutas internas nunca dan 404.
  */
-export const ROUTES = ['biblioteca', 'descubrir', 'estadisticas', 'mural', 'ajustes'] as const;
+export const ROUTES = ['biblioteca', 'lanzamientos', 'descubrir', 'estadisticas', 'mural', 'ajustes'] as const;
 export type Route = (typeof ROUTES)[number];
 
 function parse(): Route {

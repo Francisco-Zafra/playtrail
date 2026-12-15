@@ -182,16 +182,18 @@ export class Igdb {
     return pickByTitle(rows, g);
   }
 
-  /** Notas de IGDB de varios juegos a la vez (hasta 500 por consulta). */
-  async ratings(ids: number[], signal?: AbortSignal): Promise<Map<number, Pick<CatalogGame, 'igdbRating' | 'igdbRatingCount'>>> {
-    const out = new Map<number, Pick<CatalogGame, 'igdbRating' | 'igdbRatingCount'>>();
+  /** Ficha actual y tiempos de varios juegos, en dos consultas por cada 500. Los que IGDB no devuelve no aparecen. */
+  async records(ids: number[], signal?: AbortSignal): Promise<Map<number, CatalogGame>> {
+    const out = new Map<number, CatalogGame>();
     const clean = [...new Set(ids.filter((n) => Number.isInteger(n) && n > 0))];
     for (let i = 0; i < clean.length; i += 500) {
-      const chunk = clean.slice(i, i + 500);
-      const rows = await this.query('games', `fields total_rating,total_rating_count; where id = (${chunk.join(',')}); limit 500;`, signal);
-      for (const r of Array.isArray(rows) ? rows : []) if (typeof r?.id === 'number') out.set(r.id, igdbRatingOf(r));
-      // Los que IGDB no devuelve no tienen nota.
-      for (const id of chunk) if (!out.has(id)) out.set(id, { igdbRating: null });
+      const list = clean.slice(i, i + 500).join(',');
+      const games = await this.query('games', `fields ${GAME_FIELDS}; where id = (${list}); limit 500;`, signal);
+      const times = await this.query('game_time_to_beats', `fields game_id,hastily,normally,completely,count; where game_id = (${list}); limit 500;`, signal);
+      for (const r of Array.isArray(games) ? games : []) {
+        const g = igdbToGame(r);
+        if (g) out.set(r.id, { ...g, timeToBeat: parseTimeToBeat((Array.isArray(times) ? times : []).filter((t) => t?.game_id === r.id)) });
+      }
     }
     return out;
   }
@@ -289,6 +291,9 @@ export function igdbRatingOf(r: { total_rating?: unknown; total_rating_count?: u
   return { igdbRating: rating, ...(typeof r.total_rating_count === 'number' ? { igdbRatingCount: r.total_rating_count } : {}) };
 }
 
+/** Marca de tiempo Unix en segundos → YYYY-MM-DD. */
+const igdbDate = (ts: unknown) => (typeof ts === 'number' && ts ? new Date(ts * 1000).toISOString().slice(0, 10) : null);
+
 export function igdbToGame(raw: unknown, fetchedAt = new Date().toISOString()): CatalogGame | null {
   const r = raw as IgdbGameRow;
   if (!r || typeof r.id !== 'number' || typeof r.name !== 'string' || !r.name.trim()) return null;
@@ -297,7 +302,6 @@ export function igdbToGame(raw: unknown, fetchedAt = new Date().toISOString()): 
   );
   const cover = imageId(r.cover);
   const back = imageId(r.artworks?.[0]) ?? imageId(r.screenshots?.[0]);
-  const ts = typeof r.first_release_date === 'number' ? r.first_release_date : null;
   return {
     id: `igdb-${r.id}`,
     title: r.name.trim().slice(0, LIMITS.title),
@@ -310,8 +314,7 @@ export function igdbToGame(raw: unknown, fetchedAt = new Date().toISOString()): 
       LIMITS.list,
     ),
     description: cleanDescription(r.summary),
-    // Marca de tiempo Unix en segundos.
-    releaseDate: ts ? new Date(ts * 1000).toISOString().slice(0, 10) : null,
+    releaseDate: igdbDate(r.first_release_date),
     estimatedHours: null,
     ...igdbRatingOf(r),
     platforms: names(r.platforms, LIMITS.list),
@@ -382,4 +385,26 @@ export function mergeIgdbGame(old: CatalogGame, fresh: CatalogGame): CatalogGame
     platforms: fresh.platforms.length ? fresh.platforms : old.platforms,
     externalIds: { ...old.externalIds, ...fresh.externalIds },
   };
+}
+
+const GAP_FIELDS = ['coverUrl', 'backdropUrl', 'description', 'releaseDate', 'genres', 'tags', 'developers', 'platforms'] as const;
+const isEmpty = (v: unknown) => v == null || (Array.isArray(v) && v.length === 0);
+
+/** Si a la ficha le falta algo que IGDB podría tener más adelante (duración, nota, carátula, géneros…). */
+export const hasGaps = (g: CatalogGame) =>
+  g.timeToBeat?.normally == null || g.igdbRating == null || !g.externalIds.steamAppId || GAP_FIELDS.some((k) => isEmpty(g[k]));
+
+/** Lo que IGDB aporta a los huecos de una ficha, sin cambiar nada de lo que ya tiene. null = nada nuevo. */
+export function fillGaps(old: CatalogGame, fresh: CatalogGame): Partial<CatalogGame> | null {
+  const patch: Partial<CatalogGame> = {};
+  for (const k of GAP_FIELDS) if (isEmpty(old[k]) && !isEmpty(fresh[k])) Object.assign(patch, { [k]: fresh[k] });
+  // Unos tiempos parciales (solo historia, p. ej.) se cambian cuando ya hay duración normal.
+  if (fresh.timeToBeat && (!old.timeToBeat || (old.timeToBeat.normally == null && fresh.timeToBeat.normally != null))) patch.timeToBeat = fresh.timeToBeat;
+  if (old.igdbRating == null && fresh.igdbRating != null) {
+    patch.igdbRating = fresh.igdbRating;
+    if (fresh.igdbRatingCount != null) patch.igdbRatingCount = fresh.igdbRatingCount;
+  }
+  const steamAppId = fresh.externalIds.steamAppId;
+  if (!old.externalIds.steamAppId && steamAppId) patch.externalIds = { steamAppId };
+  return Object.keys(patch).length ? patch : null;
 }

@@ -18,7 +18,7 @@ export function sanitizePrefs(raw: Partial<Preferences> | null | undefined): Pre
   if (raw.rating !== undefined && ['', '5', '4', '3', 'none'].includes(raw.rating)) p.rating = raw.rating;
   if (raw.collapsed && typeof raw.collapsed === 'object') {
     const c: Preferences['collapsed'] = {};
-    for (const k of ['backlog', 'playing', 'completed', 'abandoned'] as const) if (raw.collapsed[k] === true) c[k] = true;
+    for (const k of ['backlog', 'forTwo', 'playing', 'completed', 'abandoned'] as const) if (raw.collapsed[k] === true) c[k] = true;
     p.collapsed = c;
   }
   return p;

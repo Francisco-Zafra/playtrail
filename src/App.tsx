@@ -1,8 +1,10 @@
 import type * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fillGaps, hasGaps } from './catalog/igdb';
 import { LocalLibraryRepository, LocalSettingsRepository } from './data/localRepository';
 import type { CatalogGame, Priority, Rating, Status } from './domain/types';
 import { STATUS_META } from './domain/types';
+import { isUpcoming, needsDateCheck, placeName } from './domain/releases';
 import { useLibrary } from './state/library';
 import { usePreferences } from './state/preferences';
 import { useServices } from './state/services';
@@ -15,6 +17,7 @@ import { PALETTES, cssVars } from './ui/theme';
 import { DiscoverView } from './ui/views/DiscoverView';
 import { LibraryView } from './ui/views/LibraryView';
 import { MuralView } from './ui/views/MuralView';
+import { ReleasesView } from './ui/views/ReleasesView';
 import { SettingsView } from './ui/views/SettingsView';
 import { StatsView } from './ui/views/StatsView';
 import { routeExternalLinks, storeLoad, storeSave } from './platform';
@@ -66,6 +69,9 @@ export default function App() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const detailEntry = detailId ? lib.entries.find((e) => e.gameId === detailId) : undefined;
 
+  const upcoming = lib.entries.filter((e) => isUpcoming(e));
+  const released = lib.entries.filter((e) => !isUpcoming(e));
+
   const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && sysDark);
   const palette = PALETTES[prefs.palette];
   const tokens = dark ? palette.dark : palette.light;
@@ -85,6 +91,10 @@ export default function App() {
       const cur = lib.entries.find((e) => e.gameId === id)?.priority ?? null;
       const v = cur === p ? null : p;
       lib.update(id, { priority: v }, `${title(id)} · ${v ? `prioridad ${{ low: 'baja', medium: 'media', high: 'alta' }[v]}` : 'sin prioridad'}`);
+    },
+    toggleForTwo: (id) => {
+      const v = !lib.entries.find((e) => e.gameId === id)?.forTwo;
+      lib.update(id, { forTwo: v }, `${title(id)} · ${v ? 'para dos' : 'ya no es para dos'}`);
     },
     remove: (id) => {
       setMenuFor(null);
@@ -110,22 +120,26 @@ export default function App() {
   };
 
   /**
-   * Nota de IGDB de los juegos que aún no la tienen (fichas anteriores a guardarla o altas desde
-   * otras fuentes): una sola consulta para todos. Cada juego se pide una vez por sesión.
+   * Fichas incompletas (sin duración, nota, carátula…) y fechas de los juegos por salir: IGDB las va
+   * completando, así que se consultan todas juntas una vez por sesión. Solo se rellenan huecos; lo
+   * único que se corrige es la fecha de los que no habían salido.
    */
-  const ratingsAsked = useRef(new Set<string>());
+  const refreshAsked = useRef(new Set<string>());
   useEffect(() => {
     const igdb = services.igdb;
     if (!igdb || lib.loading) return;
-    const missing = lib.entries.filter((e) => e.game.externalIds.igdbGameId && e.game.igdbRating === undefined && !ratingsAsked.current.has(e.gameId));
-    if (!missing.length) return;
-    for (const e of missing) ratingsAsked.current.add(e.gameId);
+    const due = lib.entries.filter((e) => e.game.externalIds.igdbGameId && !refreshAsked.current.has(e.gameId) && (hasGaps(e.game) || needsDateCheck(e)));
+    if (!due.length) return;
+    for (const e of due) refreshAsked.current.add(e.gameId);
     igdb
-      .ratings(missing.map((e) => Number(e.game.externalIds.igdbGameId)))
+      .records(due.map((e) => Number(e.game.externalIds.igdbGameId)))
       .then(async (found) => {
-        for (const e of missing) {
-          const r = found.get(Number(e.game.externalIds.igdbGameId));
-          if (r) await lib.enrichGame(e.gameId, r);
+        for (const e of due) {
+          const fresh = found.get(Number(e.game.externalIds.igdbGameId));
+          if (!fresh) continue;
+          const moved = needsDateCheck(e) && fresh.releaseDate !== e.game.releaseDate;
+          const patch = { ...fillGaps(e.game, fresh), ...(moved ? { releaseDate: fresh.releaseDate } : {}) };
+          if (Object.keys(patch).length) await lib.enrichGame(e.gameId, patch);
         }
       })
       .catch(() => {
@@ -138,11 +152,13 @@ export default function App() {
       setAddOpen(null);
       setQuery('');
       setPrefs({ status: 'all', genre: '', priority: '', rating: '', collapsed: {} });
-      if (window.location.hash !== '#/biblioteca') window.location.hash = '#/biblioteca';
+      const found = lib.entries.find((e) => e.gameId === gameId);
+      const hash = found && isUpcoming(found) ? '#/lanzamientos' : '#/biblioteca';
+      if (window.location.hash !== hash) window.location.hash = hash;
       setMenuFor(gameId);
       setFocusId(gameId);
     },
-    [setPrefs],
+    [setPrefs, lib.entries],
   );
 
   // Lleva la vista y el foco a un juego concreto (p. ej. al intentar añadir un duplicado).
@@ -205,7 +221,8 @@ export default function App() {
       />
       {route === 'biblioteca' && (
         <LibraryView
-          entries={lib.entries}
+          entries={released}
+          upcoming={upcoming}
           loading={lib.loading}
           error={lib.error}
           prefs={prefs}
@@ -218,6 +235,18 @@ export default function App() {
           menuFor={menuFor}
           setMenuFor={setMenuFor}
           openAdd={(q) => setAddOpen({ q: q ?? '' })}
+        />
+      )}
+      {route === 'lanzamientos' && (
+        <ReleasesView
+          entries={upcoming}
+          loading={lib.loading}
+          error={lib.error}
+          palette={palette}
+          actions={actions}
+          menuFor={menuFor}
+          setMenuFor={setMenuFor}
+          openAdd={() => setAddOpen({ q: '' })}
         />
       )}
       {route === 'estadisticas' && <StatsView entries={lib.entries} tokens={tokens} />}
@@ -248,7 +277,7 @@ export default function App() {
           palette={palette}
           tokens={tokens}
           onAdd={async (entry) => {
-            await lib.add(entry, `${entry.game.title} añadido a ${STATUS_META[entry.status].many}`);
+            await lib.add(entry, `${entry.game.title} añadido a ${placeName(entry.status, entry.game)}`);
             addTimes(entry);
           }}
           onOpenExisting={openExisting}
