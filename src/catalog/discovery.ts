@@ -7,7 +7,7 @@ export interface IgdbQuery {
   query(endpoint: string, body: string, signal?: AbortSignal): Promise<unknown>;
 }
 
-const FIELDS = `${GAME_FIELDS},game_status.status`;
+const FIELDS = GAME_FIELDS;
 /** Resultados por búsqueda de género o tema. */
 const PAGE = 40;
 

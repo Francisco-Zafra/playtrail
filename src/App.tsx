@@ -1,6 +1,7 @@
 import type * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fillGaps, hasGaps } from './catalog/igdb';
+import { steamEarlyAccessMany } from './catalog/steamStore';
 import { LocalLibraryRepository, LocalSettingsRepository } from './data/localRepository';
 import type { CatalogGame, Priority, Rating, Status } from './domain/types';
 import { STATUS_META } from './domain/types';
@@ -146,6 +147,28 @@ export default function App() {
         // Sin red o sin credenciales: se reintentará en otra sesión.
       });
   }, [services.igdb, lib.loading, lib.entries, lib.enrichGame]);
+
+  /**
+   * Acceso anticipado según Steam, una vez por sesión, para los juegos sin comprobar y los que
+   * seguían en acceso anticipado (por si ya han salido). Todos en una petición (100 por cada una).
+   */
+  const eaAsked = useRef(new Set<string>());
+  useEffect(() => {
+    if (lib.loading) return;
+    const due = lib.entries.filter((e) => e.game.externalIds.steamAppId && e.game.earlyAccess !== false && !eaAsked.current.has(e.gameId));
+    if (!due.length) return;
+    for (const e of due) eaAsked.current.add(e.gameId);
+    steamEarlyAccessMany(due.map((e) => e.game.externalIds.steamAppId!))
+      .then(async (found) => {
+        for (const e of due) {
+          const ea = found.get(e.game.externalIds.steamAppId!);
+          if (ea != null && ea !== e.game.earlyAccess) await lib.enrichGame(e.gameId, { earlyAccess: ea });
+        }
+      })
+      .catch(() => {
+        // Sin red: se reintentará en otra sesión.
+      });
+  }, [lib.loading, lib.entries, lib.enrichGame]);
 
   const openExisting = useCallback(
     (gameId: string) => {

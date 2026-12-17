@@ -71,6 +71,11 @@ export interface CatalogGame {
    */
   igdbRating?: number | null;
   igdbRatingCount?: number;
+  /**
+   * En acceso anticipado. Manda Steam (género 70), que se vuelve a mirar mientras siga en true;
+   * sin Steam, lo que diga IGDB. undefined = sin comprobar.
+   */
+  earlyAccess?: boolean;
   /** Logo transparente elegido (SteamGridDB) para el mural; manda sobre el de Steam. */
   logoUrl?: string | null;
   platforms: string[];

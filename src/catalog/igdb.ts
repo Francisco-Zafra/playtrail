@@ -239,6 +239,7 @@ export const GAME_FIELDS = [
   'game_type.type',
   'total_rating',
   'total_rating_count',
+  'game_status.status',
 ].join(',');
 
 /** Tipos que no son un juego en sí (DLC, packs, mods…): se ocultan en la búsqueda. */
@@ -267,6 +268,7 @@ interface IgdbGameRow {
   game_type?: { type?: unknown };
   total_rating?: unknown;
   total_rating_count?: unknown;
+  game_status?: { status?: unknown };
 }
 
 const names = (list: Named[] | undefined, max: number) => {
@@ -317,6 +319,8 @@ export function igdbToGame(raw: unknown, fetchedAt = new Date().toISOString()): 
     releaseDate: igdbDate(r.first_release_date),
     estimatedHours: null,
     ...igdbRatingOf(r),
+    // IGDB rara vez lo rellena: solo se apunta el sí; el no lo da Steam.
+    ...(typeof r.game_status?.status === 'string' && /early access/i.test(r.game_status.status) ? { earlyAccess: true } : {}),
     platforms: names(r.platforms, LIMITS.list),
     externalIds: {
       igdbGameId: String(r.id),
@@ -406,5 +410,7 @@ export function fillGaps(old: CatalogGame, fresh: CatalogGame): Partial<CatalogG
   }
   const steamAppId = fresh.externalIds.steamAppId;
   if (!old.externalIds.steamAppId && steamAppId) patch.externalIds = { steamAppId };
+  // Con Steam, el acceso anticipado lo decide Steam.
+  if (old.earlyAccess === undefined && fresh.earlyAccess && !old.externalIds.steamAppId && !steamAppId) patch.earlyAccess = true;
   return Object.keys(patch).length ? patch : null;
 }

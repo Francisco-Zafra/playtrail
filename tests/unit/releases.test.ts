@@ -81,6 +81,34 @@ describe('completar fichas con IGDB', () => {
     expect(fillGaps(old, { ...old })).toBeNull();
   });
 
+  it('acceso anticipado: IGDB solo lo apunta si el juego no está en Steam', async () => {
+    const { igdbToGame } = await import('../../src/catalog/igdb');
+    const { normalizeGame } = await import('../../src/domain/catalogGame');
+    expect(igdbToGame({ id: 1, name: 'X', game_status: { status: 'Early Access' } })?.earlyAccess).toBe(true);
+    expect(igdbToGame({ id: 1, name: 'X' })?.earlyAccess).toBeUndefined();
+    const sinSteam = igdb('2025-01-01', { externalIds: { igdbGameId: '1' } });
+    expect(fillGaps(sinSteam, { ...sinSteam, earlyAccess: true })?.earlyAccess).toBe(true);
+    const conSteam = igdb('2025-01-01', { externalIds: { igdbGameId: '1', steamAppId: '9' } });
+    expect(fillGaps(conSteam, { ...conSteam, earlyAccess: true })?.earlyAccess).toBeUndefined();
+    expect(normalizeGame({ ...conSteam, earlyAccess: false }, 'x').earlyAccess).toBe(false);
+    expect(normalizeGame({ ...conSteam, earlyAccess: 'sí' as never }, 'x').earlyAccess).toBeUndefined();
+  });
+
+  it('acceso anticipado de muchos juegos con GetItems de Steam', async () => {
+    const { parseEarlyAccess } = await import('../../src/catalog/steamStore');
+    const m = parseEarlyAccess({
+      store_items: [
+        { appid: 1371980, success: 1, is_early_access: true },
+        { appid: 1203620, success: 1 },
+        { appid: 5, success: 2 },
+      ],
+    });
+    expect([...m]).toEqual([
+      ['1371980', true],
+      ['1203620', false],
+    ]);
+  });
+
   it('pide fichas y tiempos juntos y los empareja por juego', async () => {
     const client = new Igdb({ clientId: 'a', clientSecret: 'b' }, { load: async () => null, save: async () => {} });
     const asked: string[] = [];

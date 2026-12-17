@@ -65,11 +65,16 @@ export function GameCard({ entry: e, palette, index, menuOpen, onToggleMenu, onK
             onToggleMenu(e.gameId);
           }}
           onKeyDown={(ev) => onKey(ev, e.gameId)}
-          aria-label={`${e.game.title}, ${so.one}. Intro para editar`}
+          aria-label={`${e.game.title}, ${so.one}${e.game.earlyAccess ? ', acceso anticipado' : ''}. Intro para editar`}
           aria-expanded={menuOpen}
           style={{ background: coverBg(e.game, palette) }}
         >
           <CoverArt game={e.game} palette={palette} />
+          {e.game.earlyAccess && (
+            <span className="ea-badge" title="Acceso anticipado: aún en desarrollo, puede cambiar mucho o no llegar a terminarse.">
+              Acceso anticipado
+            </span>
+          )}
         </button>
         <div className="actions" role="group" aria-label="Acciones rápidas">
           {STATUSES.map((s) => (

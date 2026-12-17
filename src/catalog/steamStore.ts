@@ -207,6 +207,25 @@ async function getItems(ids: number[], tags: Map<number, string>, signal?: Abort
   return ids.map((id) => byId.get(String(id))).filter((x): x is StoreItem => !!x && !x.adult);
 }
 
+/** Del cuerpo de GetItems: AppID → acceso anticipado. Los que Steam no reconoce no aparecen. */
+export function parseEarlyAccess(res: Raw): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  for (const r of Array.isArray(res.store_items) ? (res.store_items as Raw[]) : [])
+    if (typeof r?.appid === 'number' && r.success === 1) out.set(String(r.appid), r.is_early_access === true);
+  return out;
+}
+
+/** Acceso anticipado de muchos juegos a la vez (100 por petición). */
+export async function steamEarlyAccessMany(appIds: string[], signal?: AbortSignal): Promise<Map<string, boolean>> {
+  const ids = [...new Set(appIds.filter((a) => /^\d+$/.test(a)))].map(Number);
+  const out = new Map<string, boolean>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const res = await service('IStoreBrowseService/GetItems', { ids: ids.slice(i, i + 100).map((appid) => ({ appid })), context: CONTEXT, data_request: {} }, signal);
+    for (const [k, v] of parseEarlyAccess(res)) out.set(k, v);
+  }
+  return out;
+}
+
 async function query(filters: Raw, sort: number, count: number, tags: Map<number, string>, signal?: AbortSignal): Promise<StoreItem[]> {
   const res = await service(
     'IStoreQueryService/Query',

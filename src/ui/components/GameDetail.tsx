@@ -88,6 +88,11 @@ export function GameDetail({ entry: e, palette, services, onPatchGame, onEnrich,
             <CoverArt game={g} palette={palette} />
           </span>
           <div className="gd-info">
+            {g.earlyAccess && (
+              <span className="ea-tag" title="Aún en desarrollo: puede cambiar mucho o no llegar a terminarse.">
+                Acceso anticipado
+              </span>
+            )}
             <h2 id="gd-title">{g.title}</h2>
             <span className="gd-status">
               <span className="dot" aria-hidden="true" style={{ background: `var(--dot-${e.status})` }} />
