@@ -101,6 +101,23 @@ describe('orden por duración', () => {
   });
 });
 
+describe('orden por prioridad', () => {
+  it('alta, media, baja y sin prioridad; empate por más reciente; fuera del Backlog no cuenta', async () => {
+    const { sortEntries } = await import('../../src/domain/library');
+    const { entry } = await import('./fixtures');
+    const list = [
+      entry({ gameId: 'low', status: 'backlog', priority: 'low', createdAt: 5 }),
+      entry({ gameId: 'none', status: 'backlog', priority: null, createdAt: 6 }),
+      entry({ gameId: 'high-old', status: 'backlog', priority: 'high', createdAt: 1 }),
+      entry({ gameId: 'med', status: 'backlog', priority: 'medium', createdAt: 3 }),
+      entry({ gameId: 'high-new', status: 'backlog', priority: 'high', createdAt: 2 }),
+    ];
+    expect(sortEntries(list, 'priority').map((e) => e.gameId)).toEqual(['high-new', 'high-old', 'med', 'low', 'none']);
+    const done = [entry({ gameId: 'x', status: 'completed', priority: 'high', createdAt: 1 }), entry({ gameId: 'y', status: 'completed', priority: null, createdAt: 2 })];
+    expect(sortEntries(done, 'priority').map((e) => e.gameId)).toEqual(['y', 'x']);
+  });
+});
+
 describe('valoración en el Backlog', () => {
   it('se ordena por la nota de IGDB; los demás estados, por la tuya', async () => {
     const { sortEntries } = await import('../../src/domain/library');

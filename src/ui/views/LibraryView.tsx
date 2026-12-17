@@ -171,7 +171,9 @@ export function LibraryView(props: Props) {
               <Chevron />
             </span>
             <span className="vsep" aria-hidden="true" />
-            <SortMenu value={prefs.sort === 'hours' ? 'estimated' : prefs.sort} onChange={(sort) => setPrefs({ sort })} backlog={prefs.status === 'backlog'} />
+            <SortMenu value={prefs.sort === 'hours' ? 'estimated' : prefs.sort} onChange={(sort) => setPrefs({ sort })} backlog={prefs.status === 'backlog'}
+              withPriority={prefs.status === 'all' || prefs.status === 'backlog'}
+            />
             {anyFilter && (
               <button type="button" className="ghost" onClick={clearFilters} style={{ marginLeft: 8 }}>
                 Limpiar
@@ -331,6 +333,7 @@ function SourceCredits({ entries }: { entries: LibraryEntry[] }) {
 
 const SORTS: [Preferences['sort'], string][] = [
   ['recent', 'Añadidos recientemente'],
+  ['priority', 'Prioridad'],
   ['title', 'Título'],
   ['rating', 'Valoración'],
   ['shortest', 'Duración: más cortos'],
@@ -342,12 +345,25 @@ const SORTS: [Preferences['sort'], string][] = [
  * el borde izquierdo y, pegada al lado derecho de la ventana, se salía de ella. Este se alinea a la
  * derecha. Teclas ↑ ↓ para moverse y Escape para cerrar.
  */
-function SortMenu({ value, onChange, backlog }: { value: Preferences['sort']; onChange: (v: Preferences['sort']) => void; backlog: boolean }) {
+function SortMenu({
+  value,
+  onChange,
+  backlog,
+  withPriority,
+}: {
+  value: Preferences['sort'];
+  onChange: (v: Preferences['sort']) => void;
+  backlog: boolean;
+  /** La prioridad solo existe en el Backlog: fuera de él no se ofrece (y ordena como «recientes»). */
+  withPriority: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   // En el Backlog se ordena por la nota de IGDB (aún no hay valoración propia).
-  const sorts = SORTS.map(([k, t]) => [k, backlog && k === 'rating' ? 'Valoración de IGDB' : t] as [Preferences['sort'], string]);
+  const sorts = SORTS.filter(([k]) => withPriority || k !== 'priority').map(
+    ([k, t]) => [k, backlog && k === 'rating' ? 'Valoración de IGDB' : t] as [Preferences['sort'], string],
+  );
   const label = sorts.find(([k]) => k === value)?.[1] ?? sorts[0][1];
 
   useEffect(() => {

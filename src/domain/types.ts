@@ -97,8 +97,12 @@ export interface LibraryEntry {
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type PaletteId = 'sobrio' | 'calido' | 'nocturno' | 'amarillo';
-/** estimated = duración, de más larga a más corta; shortest = de más corta a más larga. */
-export type SortKey = 'recent' | 'title' | 'rating' | 'hours' | 'estimated' | 'shortest';
+/**
+ * estimated = duración, de más larga a más corta; shortest = de más corta a más larga;
+ * priority = prioridad del Backlog, de alta a baja.
+ */
+export type SortKey = 'recent' | 'title' | 'rating' | 'hours' | 'estimated' | 'shortest' | 'priority';
+export const SORT_KEYS: readonly SortKey[] = ['recent', 'title', 'rating', 'hours', 'estimated', 'shortest', 'priority'];
 export type RatingFilter = '' | '5' | '4' | '3' | 'none';
 
 export interface Preferences {

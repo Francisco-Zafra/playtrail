@@ -51,6 +51,10 @@ const desc = (a: number | null, b: number | null) => (b ?? -1) - (a ?? -1);
  */
 export const ratingKey = (e: LibraryEntry): number | null =>
   e.status === 'backlog' ? (e.game.igdbRating != null ? e.game.igdbRating / 20 : null) : e.rating;
+const PRIORITY_RANK: Record<Priority, number> = { high: 3, medium: 2, low: 1 };
+/** Prioridad para ordenar: solo cuenta en el Backlog (en otro estado puede quedar una antigua). */
+export const priorityKey = (e: LibraryEntry): number | null =>
+  e.status === 'backlog' && e.priority ? PRIORITY_RANK[e.priority] : null;
 /** De menor a mayor; los que no tienen dato, al final. */
 const asc = (a: number | null, b: number | null) => (a ?? Infinity) - (b ?? Infinity) || 0;
 
@@ -68,6 +72,8 @@ export function sortEntries(list: LibraryEntry[], sort: Preferences['sort']): Li
         return desc(durationHours(a.game), durationHours(b.game)) || b.createdAt - a.createdAt;
       case 'shortest':
         return asc(durationHours(a.game), durationHours(b.game)) || b.createdAt - a.createdAt;
+      case 'priority':
+        return desc(priorityKey(a), priorityKey(b)) || b.createdAt - a.createdAt;
       default:
         return b.createdAt - a.createdAt;
     }
